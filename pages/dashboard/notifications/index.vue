@@ -6,6 +6,7 @@ import {
   type QueuedNotification,
 } from '@/api/admin/notifications'
 import LucideIcon from '@/components/LucideIcon.vue'
+import WhatsAppConnectionCard from '@/components/WhatsAppConnectionCard.vue'
 
 definePageMeta({
   middleware: 'auth',
@@ -286,7 +287,7 @@ onBeforeUnmount(() => {
         <span>Maksimum percobaan <strong class="text-gray-800">{{ summary.max_retries }}</strong></span>
       </div>
     </section>
-
+     <WhatsAppConnectionCard />
     <nav class="flex gap-1 overflow-x-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-sm" aria-label="Menu notifikasi">
       <button
         v-for="tab in tabs"

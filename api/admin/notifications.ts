@@ -9,6 +9,14 @@ export interface NotificationTemplate {
   enabled: boolean
 }
 
+export interface WhatsAppConnection {
+  driver: string
+  connected: boolean
+  qr_required: boolean
+  qr: string
+  message: string
+}
+
 export interface QueuedNotification {
   id: string
   recipient: string
@@ -58,6 +66,7 @@ export const notificationsAdminApi = () => {
 
   return {
     getSummary: () => request<{ counts: Record<string, number>; gateway: string; rate_limit_per_minute: number; max_retries: number }>('/summary'),
+    getWhatsAppConnection: () => request<WhatsAppConnection>('/whatsapp/connection'),
     getTemplates: () => request<NotificationTemplate[]>('/templates'),
     saveTemplate: (template: NotificationTemplate, updating: boolean) => request<NotificationTemplate>(
       updating ? `/templates/${encodeURIComponent(template.key)}` : '/templates',
