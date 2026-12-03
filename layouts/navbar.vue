@@ -23,9 +23,11 @@
       <div class="flex items-center gap-4">
         <!-- Desktop Profile -->
         <div class="hidden lg:block">
-          <UDropdown :items="ProfileDropdown" mode="hover" :popper="{ placement: 'bottom-end' }">
+          <UDropdown v-slot="{ open }" :items="ProfileDropdown" mode="hover" :popper="{ placement: 'bottom-end' }">
             <div
-              class="flex items-center gap-3 cursor-pointer p-1.5 rounded-xl hover:bg-gray-800 border border-transparent transition-all">
+              class="profile-dropdown-trigger flex items-center gap-3 cursor-pointer p-1.5 rounded-xl border border-transparent transition-all"
+              :class="{ 'is-open': open }"
+            >
               <div class="flex flex-col text-right">
                 <span class="text-sm font-bold text-gray-100">{{ authStore.user?.name || 'Admin User' }}</span>
                 <span class="text-xs font-medium text-gray-400">{{ authStore.user?.role || 'Administrator' }}</span>
@@ -235,6 +237,16 @@ function handleLogoutCancel() {
 </script>
 
 <style scoped>
+.profile-dropdown-trigger {
+  background-color: transparent !important;
+}
+
+.profile-dropdown-trigger:hover,
+.profile-dropdown-trigger:focus-visible,
+.profile-dropdown-trigger.is-open {
+  background-color: #27272a !important;
+}
+
 /* Sidebar Setup */
 .sidebar-fix {
   position: fixed;

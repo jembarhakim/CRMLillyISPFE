@@ -5,8 +5,21 @@ import {
   type NotificationTemplate,
   type QueuedNotification,
 } from '@/api/admin/notifications'
+import { userManagementAdminApi } from '@/api/admin/user-management'
 import LucideIcon from '@/components/LucideIcon.vue'
 import WhatsAppConnectionCard from '@/components/WhatsAppConnectionCard.vue'
+
+type RecipientType = 'customer' | 'worker' | 'manual'
+
+interface WhatsAppRecipient {
+  id: string
+  name: string
+  phone: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
 
 definePageMeta({
   middleware: 'auth',
@@ -58,10 +71,51 @@ const editing = ref(false)
 const preview = ref('')
 const sendTo = ref('')
 const sendTemplateKey = ref('')
-const sendVariables = ref('{}')
+const sendVariables = ref<Record<string, string>>({})
+const recipientType = ref<RecipientType>('customer')
+const recipientSearch = ref('')
+const recipientDropdownOpen = ref(false)
+const selectedRecipient = ref<WhatsAppRecipient | null>(null)
+const customerRecipients = ref<WhatsAppRecipient[]>([])
+const workerRecipients = ref<WhatsAppRecipient[]>([])
+const recipientLoading = ref(false)
+const recipientError = ref('')
+let workerRecipientsLoaded = false
+let recipientSearchRequest = 0
 let searchTimer: ReturnType<typeof setTimeout> | undefined
+let recipientSearchTimer: ReturnType<typeof setTimeout> | undefined
 let queueRefreshTimer: ReturnType<typeof setInterval> | undefined
 let queueRefreshInProgress = false
+
+const selectedTemplate = computed(() =>
+  templates.value.find((template) => template.key === sendTemplateKey.value),
+)
+
+const templateVariableNames = computed(() => {
+  const names = new Set<string>()
+  selectedTemplate.value?.body.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_match, name: string) => {
+    names.add(name)
+    return _match
+  })
+  return [...names]
+})
+
+const recipientOptions = computed(() => {
+  const recipients = recipientType.value === 'customer' ? customerRecipients.value : workerRecipients.value
+  const query = recipientSearch.value.trim().toLowerCase()
+  return recipients
+    .filter((recipient) =>
+      !query || recipient.name.toLowerCase().includes(query) || recipient.phone.toLowerCase().includes(query),
+    )
+    .slice(0, 12)
+})
+
+const renderedSendPreview = computed(() =>
+  selectedTemplate.value?.body.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (match, name: string) => {
+    const value = sendVariables.value[name]
+    return value?.trim() ? value : match
+  }) || '',
+)
 
 const previewVariables = {
   nama_pelanggan: 'Pelanggan Contoh',
@@ -80,6 +134,98 @@ const previewVariables = {
   ringkasan: 'Internet pelanggan terputus',
 }
 
+async function loadCustomerRecipients(searchValue: string) {
+  const requestId = ++recipientSearchRequest
+  recipientLoading.value = true
+  recipientError.value = ''
+  try {
+    const response = await api.getPreferences(searchValue)
+    if (requestId !== recipientSearchRequest || recipientType.value !== 'customer') return
+    customerRecipients.value = (response.data || []).map((preference) => ({
+      id: preference.customer_id,
+      name: preference.customer_name,
+      phone: preference.phone,
+    }))
+  } catch (error) {
+    if (requestId === recipientSearchRequest) {
+      recipientError.value = error instanceof Error ? error.message : 'Gagal mencari pelanggan.'
+    }
+  } finally {
+    if (requestId === recipientSearchRequest) recipientLoading.value = false
+  }
+}
+
+async function loadWorkerRecipients() {
+  if (workerRecipientsLoaded) return
+  recipientLoading.value = true
+  recipientError.value = ''
+  try {
+    const response: unknown = await userManagementAdminApi().getAllUsers({ query: { role: 'TECHNICIAN' } })
+    if (!isRecord(response) || !Array.isArray(response.data)) {
+      throw new Error('Format data pekerja tidak valid.')
+    }
+    workerRecipients.value = response.data.flatMap((item): WhatsAppRecipient[] => {
+      if (!isRecord(item) || !isRecord(item.role)) return []
+      if (
+        typeof item.id !== 'string' ||
+        typeof item.name !== 'string' ||
+        typeof item.phone !== 'string' ||
+        item.role.name !== 'TECHNICIAN' ||
+        !item.phone.trim()
+      ) return []
+      return [{ id: item.id, name: item.name, phone: item.phone }]
+    })
+    workerRecipientsLoaded = true
+  } catch (error) {
+    recipientError.value = error instanceof Error ? error.message : 'Gagal mencari pekerja.'
+  } finally {
+    recipientLoading.value = false
+  }
+}
+
+function handleRecipientSearchInput() {
+  recipientDropdownOpen.value = true
+  const selected = selectedRecipient.value
+  if (selected && recipientSearch.value.trim() !== selected.name) {
+    selectedRecipient.value = null
+    if (sendTo.value === selected.phone) sendTo.value = ''
+    sendVariables.value = {}
+  }
+  if (recipientSearchTimer) clearTimeout(recipientSearchTimer)
+  if (recipientType.value !== 'customer') return
+  recipientSearchTimer = setTimeout(() => {
+    void loadCustomerRecipients(recipientSearch.value.trim())
+  }, 300)
+}
+
+function selectRecipient(recipient: WhatsAppRecipient) {
+  selectedRecipient.value = recipient
+  recipientSearch.value = recipient.name
+  recipientDropdownOpen.value = false
+  sendTo.value = recipient.phone
+  sendVariables.value = {}
+}
+
+function closeRecipientDropdown() {
+  recipientDropdownOpen.value = false
+}
+
+function syncRecipientVariables() {
+  const variables = { ...sendVariables.value }
+  delete variables.nama_pelanggan
+  delete variables.nama_teknisi
+  delete variables.telepon
+
+  if (selectedRecipient.value && recipientType.value === 'customer') {
+    variables.nama_pelanggan = selectedRecipient.value.name
+  }
+  if (selectedRecipient.value && recipientType.value === 'worker') {
+    variables.nama_teknisi = selectedRecipient.value.name
+  }
+  if (sendTo.value.trim()) variables.telepon = sendTo.value.trim()
+  sendVariables.value = variables
+}
+
 async function loadData() {
   loading.value = true
   errorMessage.value = ''
@@ -96,7 +242,10 @@ async function loadData() {
     notifications.value = queueResult.data || []
     logs.value = logsResult.data || []
     preferences.value = preferenceResult.data || []
-    if (!sendTemplateKey.value && templates.value.length) sendTemplateKey.value = templates.value[0].key
+    const enabledTemplates = templates.value.filter((template) => template.enabled)
+    if (!enabledTemplates.some((template) => template.key === sendTemplateKey.value)) {
+      sendTemplateKey.value = enabledTemplates[0]?.key || ''
+    }
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Gagal memuat notifikasi WhatsApp.'
   } finally {
@@ -178,7 +327,13 @@ async function enqueueMessage() {
   errorMessage.value = ''
   successMessage.value = ''
   try {
-    const variables = JSON.parse(sendVariables.value || '{}') as Record<string, unknown>
+    const missingVariables = templateVariableNames.value.filter((name) => !sendVariables.value[name]?.trim())
+    if (missingVariables.length) {
+      throw new Error(`Lengkapi variabel: ${missingVariables.map((name) => `{{${name}}}`).join(', ')}`)
+    }
+    const variables = Object.fromEntries(
+      templateVariableNames.value.map((name) => [name, sendVariables.value[name]]),
+    )
     await api.enqueue(sendTo.value, sendTemplateKey.value, variables)
     successMessage.value = 'Pesan masuk ke antrean WhatsApp.'
     await loadData()
@@ -199,6 +354,21 @@ async function toggleReminder(preference: NotificationPreference) {
   }
 }
 
+watch([sendTemplateKey, recipientType, selectedRecipient, sendTo], syncRecipientVariables, { immediate: true })
+
+watch(recipientType, (type) => {
+  if (recipientSearchTimer) clearTimeout(recipientSearchTimer)
+  recipientSearch.value = ''
+  recipientDropdownOpen.value = false
+  selectedRecipient.value = null
+  sendTo.value = ''
+  sendVariables.value = {}
+  recipientError.value = ''
+  customerRecipients.value = []
+  if (type === 'customer') void loadCustomerRecipients('')
+  if (type === 'worker') void loadWorkerRecipients()
+})
+
 watch(search, () => {
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(async () => {
@@ -217,6 +387,8 @@ watch(activeTab, (tab) => {
     queueRefreshTimer = undefined
   }
   if (tab === 'queue') {
+    if (recipientType.value === 'customer') void loadCustomerRecipients(recipientSearch.value.trim())
+    if (recipientType.value === 'worker') void loadWorkerRecipients()
     void refreshQueueData()
     queueRefreshTimer = setInterval(() => {
       void refreshQueueData()
@@ -227,6 +399,7 @@ watch(activeTab, (tab) => {
 onMounted(loadData)
 onBeforeUnmount(() => {
   if (searchTimer) clearTimeout(searchTimer)
+  if (recipientSearchTimer) clearTimeout(recipientSearchTimer)
   if (queueRefreshTimer) clearInterval(queueRefreshTimer)
 })
 </script>
@@ -436,20 +609,85 @@ onBeforeUnmount(() => {
         </div>
         <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <label class="block text-sm font-semibold text-gray-700">
-            Nomor WhatsApp
-            <input v-model="sendTo" required class="notification-field mt-1.5 w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-[#A93133] focus:ring-[#A93133]" placeholder="08xx / 62xx">
+            Jenis penerima
+            <select v-model="recipientType" class="notification-field queue-field mt-1.5 w-full rounded-lg text-sm shadow-sm focus:border-[#A93133] focus:ring-[#A93133]">
+              <option value="customer">Pelanggan</option>
+              <option value="worker">Pekerja / teknisi</option>
+              <option value="manual">Nomor manual</option>
+            </select>
           </label>
+          <div v-if="recipientType !== 'manual'" class="relative text-sm font-semibold text-gray-700 md:col-span-2 xl:col-span-3">
+            <label for="whatsapp-recipient-search">
+              Cari {{ recipientType === 'customer' ? 'pelanggan' : 'pekerja / teknisi' }}
+            </label>
+            <input
+              id="whatsapp-recipient-search"
+              v-model="recipientSearch"
+              class="notification-field queue-field mt-1.5 w-full rounded-lg text-sm font-normal shadow-sm focus:border-[#A93133] focus:ring-[#A93133]"
+              :placeholder="recipientType === 'customer' ? 'Ketik nama atau nomor pelanggan' : 'Ketik nama atau nomor pekerja'"
+              autocomplete="off"
+              @focus="recipientDropdownOpen = !selectedRecipient"
+              @blur="closeRecipientDropdown"
+              @keydown.esc="closeRecipientDropdown"
+              @input="handleRecipientSearchInput"
+            >
+            <div
+              v-if="recipientDropdownOpen && recipientSearch.trim() && !selectedRecipient"
+              class="recipient-dropdown absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg py-1"
+            >
+              <p v-if="recipientLoading" class="px-3 py-2 font-normal text-gray-500">Mencari penerima...</p>
+              <p v-else-if="recipientError" class="px-3 py-2 font-normal text-red-700">{{ recipientError }}</p>
+              <template v-else-if="recipientOptions.length">
+                <button
+                  v-for="recipient in recipientOptions"
+                  :key="recipient.id"
+                  type="button"
+                  class="recipient-option flex w-full items-center justify-between gap-3 px-3 py-2 text-left font-normal"
+                  @mousedown.prevent
+                  @click="selectRecipient(recipient)"
+                >
+                  <span class="truncate font-semibold text-gray-800">{{ recipient.name }}</span>
+                  <span class="shrink-0 text-gray-500">{{ recipient.phone }}</span>
+                </button>
+              </template>
+              <p v-else class="px-3 py-2 font-normal text-gray-500">Penerima tidak ditemukan atau belum memiliki nomor WhatsApp.</p>
+            </div>
+            <p v-if="selectedRecipient" class="mt-1.5 font-normal text-emerald-700">
+              Kontak {{ selectedRecipient.name }} dipilih dari data {{ recipientType === 'customer' ? 'pelanggan' : 'pekerja' }}.
+            </p>
+          </div>
           <label class="block text-sm font-semibold text-gray-700">
+            Nomor WhatsApp tujuan
+            <input v-model="sendTo" required class="notification-field queue-field mt-1.5 w-full rounded-lg text-sm shadow-sm focus:border-[#A93133] focus:ring-[#A93133]" placeholder="08xx / 62xx">
+          </label>
+          <label class="block text-sm font-semibold text-gray-700 md:col-span-2 xl:col-span-3">
             Template pesan
-            <select v-model="sendTemplateKey" required class="notification-field mt-1.5 w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-[#A93133] focus:ring-[#A93133]">
+            <select v-model="sendTemplateKey" required class="notification-field queue-field mt-1.5 w-full rounded-lg text-sm shadow-sm focus:border-[#A93133] focus:ring-[#A93133]">
               <option value="" disabled>Pilih template</option>
               <option v-for="template in templates.filter(item => item.enabled)" :key="template.key" :value="template.key">{{ template.name }}</option>
             </select>
           </label>
-          <label class="block text-sm font-semibold text-gray-700 xl:col-span-2">
-            Variabel pesan (JSON)
-            <input v-model="sendVariables" class="notification-field mt-1.5 w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-[#A93133] focus:ring-[#A93133]" placeholder='{"nama_pelanggan":"Budi"}'>
-          </label>
+          <div v-if="templateVariableNames.length" class="space-y-3 md:col-span-2 xl:col-span-4">
+            <div>
+              <h3 class="text-sm font-semibold text-gray-700">Variabel template</h3>
+              <p class="mt-1 text-xs font-normal text-gray-500">Nama dan nomor penerima diisi otomatis jika tersedia. Lengkapi variabel lain sebelum mengantrekan pesan.</p>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <label v-for="name in templateVariableNames" :key="name" class="block text-sm font-medium text-gray-700">
+                {{ name }}
+                <input
+                  v-model="sendVariables[name]"
+                  required
+                  class="notification-field queue-field mt-1.5 w-full rounded-lg text-sm shadow-sm focus:border-[#A93133] focus:ring-[#A93133]"
+                  :placeholder="`Isi ${name}`"
+                >
+              </label>
+            </div>
+            <div class="rounded-lg border border-gray-200 bg-gray-50 p-3">
+              <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Pratinjau pesan</p>
+              <p class="mt-1 whitespace-pre-wrap text-sm text-gray-700">{{ renderedSendPreview }}</p>
+            </div>
+          </div>
           <div class="flex items-end md:col-span-2 xl:col-span-4">
             <button type="submit" class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#A93133] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-800 sm:w-auto">
               <LucideIcon name="send" :size="16" />
@@ -582,6 +820,45 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.notification-field.queue-field {
+  border: 1px solid #cbd5e1 !important;
+  background-color: #f3f4f6 !important;
+  color: #111827 !important;
+  opacity: 1 !important;
+}
+
+.notification-field.queue-field:focus {
+  border-color: #a93133 !important;
+  background-color: #fff !important;
+  box-shadow: 0 0 0 3px rgb(169 49 51 / 14%) !important;
+}
+
+.notification-field.queue-field::placeholder {
+  color: #6b7280 !important;
+  opacity: 1 !important;
+}
+
+.notification-field.queue-field option {
+  background-color: #fff;
+  color: #111827;
+}
+
+.recipient-dropdown {
+  border: 1px solid #cbd5e1 !important;
+  background-color: #fff !important;
+  box-shadow: 0 12px 24px rgb(17 24 39 / 14%) !important;
+  opacity: 1 !important;
+}
+
+.recipient-option {
+  background-color: #fff;
+  color: #1f2937;
+}
+
+.recipient-option:hover {
+  background-color: #f3f4f6;
+}
+
 .notification-field {
   color-scheme: light;
   background-color: #fff !important;
