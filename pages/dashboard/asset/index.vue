@@ -2,6 +2,7 @@
 import { assetAdminApi } from "@/api/admin/asset";
 import { itemsTransactionAdminApi } from "@/api/admin/items-transaction";
 import { useNotificationStore } from "@/stores/notification";
+import { useCustomToast } from "@/composables/useCustomToast";
 import FormAddComponent from "./AddAssetForm.vue";
 import GoodsTransactionModal from "./GoodsTransactionModal.vue";
 import { defaultAssets } from "./asset.model";

@@ -280,8 +280,11 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
       return;
     }
 
-    const customerResponse = await customerAdminApi().createCustomer(customerData);
-    notification.success("Berhasil", customerResponse.message);
+    await customerAdminApi().createCustomer(customerData);
+    notification.success(
+      "Customer berhasil dibuat",
+      `Login portal menggunakan nomor ${state.phone}. Password awal: lillynet. Customer wajib menggantinya saat login pertama.`,
+    );
     onSuccess();
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Gagal menyimpan data pelanggan";

@@ -14,6 +14,7 @@ export const useAuthStore = defineStore('auth', {
       user,
       isInitialized: false,
       userType: '', // 'customer' or 'employee'
+      mustChangePassword: false,
     }
   },
   getters: {
@@ -89,12 +90,20 @@ export const useAuthStore = defineStore('auth', {
           sameSite: 'lax',
           httpOnly: false
         })
+        const mustChangePasswordCookie = useCookie('must_change_password', {
+          default: () => 'false',
+          maxAge: 60 * 60 * 24 * 7,
+          secure: false,
+          sameSite: 'lax',
+          httpOnly: false
+        })
         
         const tokenValue = tokenCookie.value || ''
         const roleValue = roleCookie.value || ''
         const nameValue = nameCookie.value || ''
         const emailValue = emailCookie.value || ''
         const userTypeValue = userTypeCookie.value || ''
+        const mustChangePasswordValue = mustChangePasswordCookie.value === 'true'
         
         // Only update if values are different to avoid unnecessary reactivity triggers
         if (this.token !== tokenValue) {
@@ -113,6 +122,9 @@ export const useAuthStore = defineStore('auth', {
         if (this.userType !== userTypeValue) {
           this.userType = userTypeValue
         }
+        if (this.mustChangePassword !== mustChangePasswordValue) {
+          this.mustChangePassword = mustChangePasswordValue
+        }
         
         // Mark as initialized
         this.isInitialized = true
@@ -125,7 +137,7 @@ export const useAuthStore = defineStore('auth', {
         }
       }
     },
-    login({token,role_id,name,email,userType}:{token:string,role_id?:string,name?:string,email?:string,userType?:string}) {
+    login({token,role_id,name,email,userType,mustChangePassword}:{token:string,role_id?:string,name?:string,email?:string,userType?:string,mustChangePassword?:boolean}) {
       console.log('Auth store login called with token:', token, 'role_id:', role_id, 'name:', name, 'userType:', userType)
       
       if (process.client) {
@@ -164,6 +176,13 @@ export const useAuthStore = defineStore('auth', {
           sameSite: 'lax', // More permissive for development
           httpOnly: false // Allow client-side access
         })
+        const mustChangePasswordCookie = useCookie('must_change_password', {
+          default: () => 'false',
+          maxAge: 60 * 60 * 24 * 7,
+          secure: false,
+          sameSite: 'lax',
+          httpOnly: false // Allow client-side access
+        })
         
         // Set cookies first
         tokenCookie.value = token
@@ -171,6 +190,7 @@ export const useAuthStore = defineStore('auth', {
         nameCookie.value = name || ''
         emailCookie.value = email || ''
         userTypeCookie.value = userType || ''
+        mustChangePasswordCookie.value = mustChangePassword ? 'true' : 'false'
         
         // Also store in localStorage as backup
         try {
@@ -179,6 +199,7 @@ export const useAuthStore = defineStore('auth', {
           localStorage.setItem('user_name', name || '')
           localStorage.setItem('user_email', email || '')
           localStorage.setItem('user_type', userType || '')
+          localStorage.setItem('must_change_password', mustChangePassword ? 'true' : 'false')
         } catch (e) {
           // Ignore localStorage errors
         }
@@ -193,6 +214,7 @@ export const useAuthStore = defineStore('auth', {
       this.user.name = name || ''
       this.user.email = email || ''
       this.userType = userType || ''
+      this.mustChangePassword = mustChangePassword || false
       this.isInitialized = true
       
       console.log('Auth store after login - token:', this.token, 'role:', this.user.role, 'name:', this.user.name, 'userType:', this.userType)
@@ -204,6 +226,7 @@ export const useAuthStore = defineStore('auth', {
         const nameCookie = useCookie('user_name')
         const emailCookie = useCookie('user_email')
         const userTypeCookie = useCookie('user_type')
+        const mustChangePasswordCookie = useCookie('must_change_password')
         
         // Clear cookies by setting them to empty and removing them
         tokenCookie.value = ''
@@ -211,6 +234,7 @@ export const useAuthStore = defineStore('auth', {
         nameCookie.value = ''
         emailCookie.value = ''
         userTypeCookie.value = ''
+        mustChangePasswordCookie.value = 'false'
         
         // Also clear from localStorage as backup
         try {
@@ -219,6 +243,7 @@ export const useAuthStore = defineStore('auth', {
           localStorage.removeItem('user_name')
           localStorage.removeItem('user_email')
           localStorage.removeItem('user_type')
+          localStorage.removeItem('must_change_password')
         } catch (e) {
           // Ignore localStorage errors
         }
@@ -233,9 +258,28 @@ export const useAuthStore = defineStore('auth', {
       user.email = ""
       this.user = user
       this.userType = ''
+      this.mustChangePassword = false
       this.isInitialized = true // Keep initialized to prevent race conditions
       
       console.log('Auth store logged out')
+    },
+    setMustChangePassword(required: boolean) {
+      this.mustChangePassword = required
+      if (process.client) {
+        const cookie = useCookie('must_change_password', {
+          default: () => 'false',
+          maxAge: 60 * 60 * 24 * 7,
+          secure: false,
+          sameSite: 'lax',
+          httpOnly: false
+        })
+        cookie.value = required ? 'true' : 'false'
+        try {
+          localStorage.setItem('must_change_password', required ? 'true' : 'false')
+        } catch (e) {
+          // Ignore localStorage errors
+        }
+      }
     },
     // Method to check if user is properly authenticated
     async verifyAuth() {

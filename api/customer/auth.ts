@@ -43,6 +43,18 @@ export const authCustomerApi = () => {
 
             return response.json();
         },
+        changePassword: async (newPassword: string) => {
+            const response = await fetch(`${api}/api/auth/change-customer-password`, {
+                method: 'POST',
+                headers: authHeaders(),
+                body: JSON.stringify({ new_password: newPassword }),
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(data?.message || 'Gagal mengganti password');
+            }
+            return data;
+        },
         requestOtp: async (phone: string) => {
             const response = await fetch(`${api}/api/auth/request-otp`, {
                 method: 'POST',

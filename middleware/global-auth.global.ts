@@ -45,7 +45,7 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
   if (to.path.startsWith('/customer')) {
     if (to.path === '/customer/login') {
       if (authStore.isLoggedIn && authStore.userType === 'customer') {
-        return navigateTo('/customer')
+        return navigateTo(authStore.mustChangePassword ? '/customer/change-password' : '/customer')
       }
       if (authStore.isLoggedIn && authStore.userType === 'employee') {
         return navigateTo('/dashboard')
@@ -55,6 +55,13 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
 
     if (!authStore.isLoggedIn || authStore.userType !== 'customer') {
       return navigateTo('/customer/login')
+    }
+
+    if (authStore.mustChangePassword && to.path !== '/customer/change-password') {
+      return navigateTo('/customer/change-password')
+    }
+    if (!authStore.mustChangePassword && to.path === '/customer/change-password') {
+      return navigateTo('/customer')
     }
 
     return

@@ -2,14 +2,13 @@
   // https://nuxt.com/docs/guide/concepts/typescript
   "extends": "./.nuxt/tsconfig.json",
   "compilerOptions": {
-    "baseUrl": ".",
     "ignoreDeprecations": "5.0",
     "skipLibCheck": true,
     "module": "ESNext",
     "paths": {
       "@/*": ["./*"],
       "#ui/*": ["./node_modules/@nuxt/ui/dist/runtime/*"],
-      "#imports": [".nuxt/imports.d.ts"]
+      "#imports": ["./.nuxt/imports.d.ts"]
     }
   },
   "include": [

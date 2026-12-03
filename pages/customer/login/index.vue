@@ -45,8 +45,9 @@ async function submitPasswordLogin() {
       name: response.data.user?.name || '',
       email: response.data.user?.alias || '',
       userType: 'customer',
+      mustChangePassword: response.data.must_change_password === true,
     })
-    await navigateTo('/customer')
+    await navigateTo(response.data.must_change_password ? '/customer/change-password' : '/customer')
   } catch (error: any) {
     loginError.value = error?.message || 'Nomor atau password salah.'
   } finally {
@@ -132,9 +133,10 @@ async function verifyOtp() {
       name: response.data.user?.name || '',
       email: response.data.user?.alias || '',
       userType: 'customer',
+      mustChangePassword: response.data.must_change_password === true,
     })
     stopCountdown()
-    await navigateTo('/customer')
+    await navigateTo(response.data.must_change_password ? '/customer/change-password' : '/customer')
   } catch (error: any) {
     otpError.value = error?.message || 'Kode OTP salah.'
     otpCode.value = ''
