@@ -19,10 +19,11 @@
 
             <div class="flex flex-col lg:flex-row gap-8 lg:gap-12 items-start">
 
-                <!-- KOLOM KIRI: Informasi Kontak -->
-                <div class="w-full lg:w-5/12 space-y-8">
-                    <div
-                        class="bg-gray-50 p-8 sm:p-10 rounded-3xl border border-gray-100 shadow-[0_4px_20px_rgb(0,0,0,0.03)] h-full">
+        <!-- KOLOM KIRI: Informasi Kontak -->
+            <div class="w-full lg:w-5/12 space-y-8">
+                <div
+                    class="bg-gray-50 p-8 sm:p-10 rounded-3xl border border-gray-100 shadow-[0_4px_20px_rgb(0,0,0,0.03)] h-full flex flex-col justify-between">
+                    <div>
                         <h3 class="text-2xl font-bold text-gray-900 mb-8">Informasi Kontak</h3>
 
                         <ul class="space-y-8">
@@ -66,7 +67,22 @@
                             </li>
                         </ul>
                     </div>
+
+                    <!-- Google Maps Embed -->
+                    <div class="mt-8 pt-6 border-t border-gray-200/80">
+                        <div class="w-full h-56 rounded-2xl overflow-hidden border border-gray-200 shadow-sm">
+                            <iframe 
+                                src="https://maps.google.com/maps?q=Jl.%20Pratu%20Herman%20No.34,%20Sedayu,%20Turen,%20Kab.%20Malang,%20Jawa%20Timur&t=&z=16&ie=UTF8&iwloc=&output=embed"
+                                class="w-full h-full border-0" 
+                                allowfullscreen="" 
+                                loading="lazy" 
+                                referrerpolicy="no-referrer-when-downgrade"
+                                title="Lokasi Kantor Pusat">
+                            </iframe>
+                        </div>
+                    </div>
                 </div>
+            </div>
 
                 <!-- KOLOM KANAN: Formulir Input -->
                 <div class="w-full lg:w-7/12">
