@@ -1,5 +1,20 @@
 # CRM Frontend
 
+## Docker Hub
+
+Build and push the image configured in `docker-compose.yml`:
+
+```sh
+docker login
+docker compose build
+docker compose push
+```
+
+Set the `NUXT_PUBLIC_*` values in a local `.env` before building if the image
+needs non-default API, WebSocket, or Midtrans client settings. `.env` is not
+copied into the image; provide server-only settings such as `KUMA_USERNAME`
+and `KUMA_PASSWORD` in `.env` for runtime use.
+
 ## Fitur yang Tersedia
 
 ### Tickets Management

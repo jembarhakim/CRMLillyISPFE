@@ -1,8 +1,18 @@
-version: "3"
 services:
   app:
-    image: itdev22/skripsi_fe
-    build: .
+    image: itdev22/skripsi_fe:latest
+    build:
+      context: .
+      args:
+        NUXT_PUBLIC_API_HOST: ${NUXT_PUBLIC_API_HOST:-}
+        NUXT_PUBLIC_WA_HOST: ${NUXT_PUBLIC_WA_HOST:-}
+        NUXT_PUBLIC_NETWORK_WS_URL: ${NUXT_PUBLIC_NETWORK_WS_URL:-}
+        NUXT_PUBLIC_MIDTRANS_CLIENT_KEY: ${NUXT_PUBLIC_MIDTRANS_CLIENT_KEY:-}
+        NUXT_PUBLIC_MIDTRANS_IS_PRODUCTION: ${NUXT_PUBLIC_MIDTRANS_IS_PRODUCTION:-}
     ports:
       - "3000:3000"
+    environment:
+      KUMA_USERNAME: ${KUMA_USERNAME:-}
+      KUMA_PASSWORD: ${KUMA_PASSWORD:-}
+      KUMA_API_URL: ${KUMA_API_URL:-}
     restart: unless-stopped
