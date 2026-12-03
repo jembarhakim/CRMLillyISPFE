@@ -109,7 +109,7 @@
           >
             <span class="flex items-center justify-between gap-2">
               <span class="font-medium text-sm line-clamp-1">{{ device.device_name }}</span>
-              <UBadge :color="getDudeStatus(device) === 'up' ? 'green' : getDudeStatus(device) === 'down' ? 'red' : 'gray'" size="xs">
+              <UBadge :color="getDudeStatusColor(device)" size="xs">
                 {{ formatStatusLabel(getDudeStatus(device)) }}
               </UBadge>
             </span>
@@ -282,7 +282,7 @@
                   <p class="flex items-start gap-2 m-0">
                     <span
                       class="mt-1 h-2.5 w-2.5 shrink-0 rounded-full"
-                      :class="getDeviceStatus(marker) === 'up' ? 'bg-green-500' : getDeviceStatus(marker) === 'down' ? 'bg-red-500' : 'bg-gray-400'"
+                      :class="getDeviceStatus(marker) === 'up' ? 'bg-green-500' : getDeviceStatus(marker) === 'down' ? 'bg-red-500' : getDeviceStatus(marker) === 'partially down' ? 'bg-orange-500' : 'bg-gray-400'"
                     />
                     <span>
                       {{ getDeviceLabel(marker) }} ·
@@ -396,7 +396,7 @@
               <div class="p-1 min-w-[200px]">
                 <div class="flex items-start justify-between gap-2 mb-2">
                   <h3 class="font-bold text-base m-0 leading-tight text-gray-900">{{ device.device_name }}</h3>
-                  <UBadge :color="getDudeStatus(device) === 'up' ? 'green' : getDudeStatus(device) === 'down' ? 'red' : 'gray'" size="xs">
+                  <UBadge :color="getDudeStatusColor(device)" size="xs">
                     {{ formatStatusLabel(getDudeStatus(device)) }}
                   </UBadge>
                 </div>
@@ -565,7 +565,7 @@ import { areaAdminApi } from '@/api/admin/area'
 import { useApiHost } from '@/composables/useApiHost'
 import { useCookie } from '#app'
 import { useNotification } from '@/composables/useNotification'
-import { useNetworkSocket } from '@/composables/useNetworkSocket'
+import { useNetworkSocket, type NetworkDeviceStatus } from '@/composables/useNetworkSocket'
 import LucideIcon from '@/components/LucideIcon.vue'
 
 const notification = useNotification()
@@ -594,7 +594,7 @@ const DEFAULT_AREA_NAMES = ['turen', 'talangsuko', 'talang suko', 'saggrahan', '
 const zoom = ref(13)
 const center = ref<[number, number]>(DEFAULT_AREA_CENTER)
 const activeCustomerId = ref<string | null>(null)
-const deviceStatuses = ref(new Map<string, { status: 'up' | 'down'; deviceName: string }>())
+const deviceStatuses = ref(new Map<string, { status: NetworkDeviceStatus; deviceName: string }>())
 const markerRefs = new Map<string, any>()
 const dudeMarkerRefs = new Map<string, any>()
 const isDudeEditorOpen = ref(false)
@@ -919,6 +919,7 @@ const getMarkerTypeName = (marker: any) => {
 const formatStatusLabel = (status: string) => {
   if (status === 'up') return 'Terhubung'
   if (status === 'down') return 'Terputus'
+  if (status === 'partially down') return 'Sebagian terganggu'
   return 'Tidak diketahui'
 }
 
@@ -927,15 +928,14 @@ const getMarkerTypeColor = (marker: any) => {
   return type === 'router' ? 'blue' : type === 'server' ? 'purple' : getTypeColor(marker.customer)
 }
 
-const getDeviceStatus = (marker: any): 'up' | 'down' | 'unknown' => {
+const getDeviceStatus = (marker: any): NetworkDeviceStatus => {
   const ipAddress = getMarkerIp(marker)
   if (!ipAddress) return 'unknown'
 
   const liveStatus = deviceStatuses.value.get(ipAddress)?.status
   if (liveStatus) return liveStatus
 
-  const status = (marker.device?.last_ping_status || marker.customer.last_ping_status || '').toLowerCase()
-  return status === 'up' || status === 'down' ? status : 'unknown'
+  return normalizeDeviceStatus(marker.device?.last_ping_status || marker.customer.last_ping_status)
 }
 
 const getDeviceLabel = (marker: any) =>
@@ -1112,7 +1112,13 @@ const getCustomIcon = (marker: any) => {
 
   // Fall back to the legacy connectivity colour when there is no ONT data at all
   const legacyStatus = getDeviceStatus(marker)
-  const legacyColor = legacyStatus === 'up' ? '#22c55e' : legacyStatus === 'down' ? '#ef4444' : '#6b7280'
+  const legacyColor = legacyStatus === 'up'
+    ? '#22c55e'
+    : legacyStatus === 'down'
+      ? '#ef4444'
+      : legacyStatus === 'partially down'
+        ? '#f97316'
+        : '#6b7280'
 
   const hasOnt = !!getOntFor(customerId)
   const pppoeStatus = getPppoeStatus(marker?.customer)
@@ -1133,16 +1139,37 @@ const getCustomIcon = (marker: any) => {
   })
 }
 
-const getDudeStatus = (device: any): 'up' | 'down' | 'unknown' => {
+function normalizeDeviceStatus(value: string | undefined): NetworkDeviceStatus {
+  const status = String(value || '').trim().toLowerCase().replace(/[\s_-]+/g, ' ')
+  if (['up', 'online', 'ok'].includes(status)) return 'up'
+  if (['down', 'offline'].includes(status)) return 'down'
+  if (['partial down', 'partially down'].includes(status)) return 'partially down'
+  return 'unknown'
+}
+
+const getDudeStatus = (device: any): NetworkDeviceStatus => {
   const liveStatus = deviceStatuses.value.get(device.ip_address)?.status
-  const status = String(liveStatus || device.status || '').toLowerCase()
-  return status === 'up' || status === 'down' ? status : 'unknown'
+  return normalizeDeviceStatus(liveStatus || device.status)
+}
+
+const getDudeStatusColor = (device: any) => {
+  const status = getDudeStatus(device)
+  if (status === 'up') return 'green'
+  if (status === 'down') return 'red'
+  if (status === 'partially down') return 'orange'
+  return 'gray'
 }
 
 const getDudeIcon = (device: any) => {
   if (!leaflet.value) return undefined
   const status = getDudeStatus(device)
-  const color = status === 'up' ? '#22c55e' : status === 'down' ? '#ef4444' : '#6b7280'
+  const color = status === 'up'
+    ? '#22c55e'
+    : status === 'down'
+      ? '#ef4444'
+      : status === 'partially down'
+        ? '#f97316'
+        : '#6b7280'
   return leaflet.value.divIcon({
     className: 'custom-marker',
     html: `<div style="background-color:${color};width:32px;height:32px;border-radius:6px;display:flex;align-items:center;justify-content:center;color:white;font-weight:bold;font-size:13px;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,.3)">D</div>`,

@@ -101,7 +101,7 @@
           <div class="rounded-lg bg-emerald-50 p-3"><p class="text-xs text-emerald-700">Up</p><p class="text-xl font-semibold text-emerald-800">{{ statusCounts.up }}</p></div>
           <div class="rounded-lg bg-rose-50 p-3"><p class="text-xs text-rose-700">Down</p><p class="text-xl font-semibold text-rose-800">{{ statusCounts.down }}</p></div>
           <div class="rounded-lg bg-orange-50 p-3"><p class="text-xs text-orange-700">Partially down</p><p class="text-xl font-semibold text-orange-800">{{ statusCounts.partial }}</p></div>
-          <div class="rounded-lg bg-amber-50 p-3"><p class="text-xs text-amber-700">Lainnya</p><p class="text-xl font-semibold text-amber-800">{{ statusCounts.other }}</p></div>
+          <div class="rounded-lg bg-amber-50 p-3"><p class="text-xs text-amber-700">Unknown</p><p class="text-xl font-semibold text-amber-800">{{ statusCounts.unknown }}</p></div>
         </div>
         <p v-if="hasMissingStatus" class="rounded bg-amber-50 px-4 py-3 text-sm text-amber-800">
           Status sebagian perangkat belum dapat ditentukan dari data perangkat atau probe terkait.
@@ -109,7 +109,7 @@
         <p v-if="statusSourceError" class="rounded bg-rose-50 px-4 py-3 text-sm text-rose-700">
           Gagal memuat daftar perangkat terdaftar: {{ statusSourceError }}
         </p>
-        <p v-else-if="reportedStatuses.length === 0 && statusCounts.up + statusCounts.down + statusCounts.partial === 0" class="rounded bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <p v-else-if="reportedStatuses.length === 0 && displayDevices.length === 0" class="rounded bg-amber-50 px-4 py-3 text-sm text-amber-800">
           Impor CSV Network Map terlebih dahulu. Backend akan mengecek status IP melalui RouterOS API setiap {{ syncStatus.interval_seconds || 60 }} detik.
         </p>
 
@@ -276,7 +276,7 @@ const displayDevices = computed(() => {
       ...device,
       address: device.address || reported.ip_address,
       map_name: reported.map_name,
-      status: reported.status,
+      reported_status: reported.status,
     }
   })
   for (const reported of reportedStatuses.value) {
@@ -329,7 +329,7 @@ const statusCounts = computed(() => ({
   up: displayDevices.value.filter((item) => deviceStatus(item) === 'UP').length,
   down: displayDevices.value.filter((item) => deviceStatus(item) === 'DOWN').length,
   partial: displayDevices.value.filter((item) => deviceStatus(item) === 'PARTIALLY DOWN').length,
-  other: displayDevices.value.filter((item) => !['UP', 'DOWN', 'PARTIALLY DOWN'].includes(deviceStatus(item))).length,
+  unknown: displayDevices.value.filter((item) => deviceStatus(item) === 'UNKNOWN').length,
 }))
 const hasMissingStatus = computed(() => currentItems.value.some((item) => (
   tab.value === 'devices' ? deviceStatus(item) === 'UNKNOWN' : !hasStatus(item)
@@ -396,22 +396,36 @@ function resolveDeviceStatus(device: DudeItem): string {
   if (/\b(down|error|unreachable|offline|timeout)\b/.test(directStatus)) return 'DOWN'
   if (/\b(up|ok|online|running)\b/.test(directStatus)) return 'UP'
 
-  const reportedStatus =
-    reportedStatusByName.value.get(normalizeName(device.name)) ||
-    reportedStatusByName.value.get(normalizeName(device.address || device.host || device['ip-address']))
-  if (reportedStatus) {
-    if (/\b(down|error|unreachable|offline|timeout)\b/i.test(reportedStatus)) return 'DOWN'
-    if (/\b(up|ok|online|running)\b/i.test(reportedStatus)) return 'UP'
+  const deviceServices = relatedServices(device)
+  if (deviceServices.length > 0) {
+    const hasDownService = deviceServices.some(isDown)
+    const hasUpService = deviceServices.some(isUp)
+    if (hasDownService && hasUpService) return 'PARTIALLY DOWN'
+    if (hasDownService) return 'DOWN'
+    if (deviceServices.every(isUp)) return 'UP'
   }
 
-  const deviceServices = relatedServices(device)
-  if (deviceServices.length === 0) return 'UNKNOWN'
-  const hasDownService = deviceServices.some(isDown)
-  const hasUpService = deviceServices.some(isUp)
-  if (hasDownService && hasUpService) return 'PARTIALLY DOWN'
-  if (hasDownService) return 'DOWN'
-  if (deviceServices.every(isUp)) return 'UP'
-  return 'UNKNOWN'
+  const reportedStatus = device.reported_status ||
+    reportedStatusByName.value.get(normalizeName(device.name)) ||
+    reportedStatusByName.value.get(normalizeName(device.address || device.host || device['ip-address']))
+  return normalizeReportedStatus(reportedStatus)
+}
+
+function normalizeReportedStatus(status: string | undefined): string {
+  switch ((status || '').trim().toLowerCase().replace(/[\s_-]+/g, ' ')) {
+    case 'up':
+    case 'online':
+    case 'ok':
+      return 'UP'
+    case 'down':
+    case 'offline':
+      return 'DOWN'
+    case 'partial down':
+    case 'partially down':
+      return 'PARTIALLY DOWN'
+    default:
+      return 'UNKNOWN'
+  }
 }
 
 function deviceStatus(device: DudeItem): string {

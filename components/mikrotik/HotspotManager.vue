@@ -60,7 +60,7 @@
           >
             {{ item.label }}
             <span class="ml-1 rounded-full bg-white/20 px-1.5">
-              {{ tabCount(item.id) }}
+              {{ item.id === 'devices' && loadingDude && dudeDevices.length === 0 ? '...' : tabCount(item.id) }}
             </span>
           </button>
         </nav>
@@ -289,7 +289,9 @@
                 <select v-model="selectedDeviceStatus" class="mt-1 w-full rounded border bg-white px-3 py-2">
                   <option value="all">Semua status</option>
                   <option value="up">UP</option>
-                  <option value="down">DOWN (termasuk partially down)</option>
+                  <option value="down">DOWN</option>
+                  <option value="partially-down">PARTIALLY DOWN</option>
+                  <option value="unknown">UNKNOWN</option>
                 </select>
               </label>
               <button type="button" class="rounded border px-3 py-2 text-sm disabled:opacity-50" :disabled="loadingDude" @click="() => loadDudeDevices()">
@@ -350,7 +352,7 @@
                   </tr>
                   <tr v-if="!loadingDude && visibleDudeDevices.length === 0">
                     <td colspan="8" class="px-3 py-8 text-center text-slate-500">
-                      {{ filteredDudeDevices.length > 0 ? `Tidak ada perangkat dengan status ${selectedDeviceStatus === 'up' ? 'UP' : 'DOWN'} pada filter ini.` : selectedNetworkMap === allNetworkMapsValue ? 'Belum ada perangkat dari Network Map yang diimpor.' : selectedNetworkMap ? `Belum ada perangkat pada map ${selectedNetworkMap}.` : 'Belum ada map yang diimpor. Pilih CSV Network Map di atas.' }}
+                      {{ filteredDudeDevices.length > 0 ? `Tidak ada perangkat dengan status ${selectedDeviceStatusLabel} pada filter ini.` : selectedNetworkMap === allNetworkMapsValue ? 'Belum ada perangkat dari Network Map yang diimpor.' : selectedNetworkMap ? `Belum ada perangkat pada map ${selectedNetworkMap}.` : 'Belum ada map yang diimpor. Pilih CSV Network Map di atas.' }}
                     </td>
                   </tr>
                 </tbody>
@@ -460,7 +462,7 @@ type HotspotSession = {
 type HotspotBinding = { id: string; mac: string; address: string; type: string; disabled: boolean }
 type DudeDevice = Record<string, string | undefined>
 const allNetworkMapsValue = '__all_network_maps__'
-type DeviceStatusFilter = 'all' | 'up' | 'down'
+type DeviceStatusFilter = 'all' | 'up' | 'down' | 'partially-down' | 'unknown'
 type DudeDeviceBinding = {
   address: string
   mac: string
@@ -518,6 +520,13 @@ const selectedDeviceCSV = ref<File | null>(null)
 const selectedDeviceMap = ref('')
 const selectedNetworkMap = ref(allNetworkMapsValue)
 const selectedDeviceStatus = ref<DeviceStatusFilter>('all')
+const selectedDeviceStatusLabel = computed(() => ({
+  all: 'semua status',
+  up: 'UP',
+  down: 'DOWN',
+  'partially-down': 'PARTIALLY DOWN',
+  unknown: 'UNKNOWN',
+}[selectedDeviceStatus.value]))
 const deviceCSVPreview = ref<DudeCSVPreview | null>(null)
 const previewingDeviceCSV = ref(false)
 const importingDeviceCSV = ref(false)
@@ -530,9 +539,18 @@ const allImportedMapDeviceCount = computed(() => dudeDevices.value.filter((devic
 const filteredDudeDevices = computed(() => dudeDevicesByMap(selectedNetworkMap.value))
 const visibleDudeDevices = computed(() => filteredDudeDevices.value.filter((device) => {
   const status = dudeStatusLabel(device.status)
-  if (selectedDeviceStatus.value === 'up') return status === 'UP'
-  if (selectedDeviceStatus.value === 'down') return status === 'DOWN' || status === 'PARTIALLY DOWN'
-  return true
+  switch (selectedDeviceStatus.value) {
+    case 'up':
+      return status === 'UP'
+    case 'down':
+      return status === 'DOWN'
+    case 'partially-down':
+      return status === 'PARTIALLY DOWN'
+    case 'unknown':
+      return status === 'UNKNOWN'
+    default:
+      return true
+  }
 }))
 const downHistoryDevices = computed(() => dudeDevices.value
   .filter((device) => ['DOWN', 'PARTIALLY DOWN'].includes(dudeStatusLabel(device.status)) &&
@@ -581,7 +599,7 @@ async function loadStatus() {
     const status = unwrapData<{ status: string; host?: string }>(await routerApi.getStatus(), 'status API')
     connected.value = status.status === 'connected'
     routerHost.value = status.host || ''
-    if (connected.value) await refresh()
+    if (connected.value) await loadConnectedData()
   } catch (error) {
     connected.value = false
     showMessage(error instanceof Error ? error.message : 'Gagal memeriksa koneksi RouterOS API.', true)
@@ -595,7 +613,7 @@ async function connect() {
     connected.value = true
     routerHost.value = connection.host
     connection.password = ''
-    await refresh()
+    await loadConnectedData()
     showMessage('RouterOS API berhasil terhubung.')
   } catch (error) {
     connected.value = false
@@ -649,6 +667,13 @@ async function refresh() {
   } finally {
     loading.value = false
   }
+}
+
+async function loadConnectedData() {
+  await Promise.all([
+    refresh(),
+    loadDudeDevices(false),
+  ])
 }
 
 async function selectTab(value: Tab) {

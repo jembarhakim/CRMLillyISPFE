@@ -1,9 +1,30 @@
 import { onUnmounted, ref } from 'vue'
 
+export type NetworkDeviceStatus = 'up' | 'down' | 'partially down' | 'unknown'
+
 export interface NetworkStatusUpdate {
   device_name: string
   ip_address: string
-  status: 'up' | 'down'
+  status: NetworkDeviceStatus
+}
+
+function normalizeStatus(status: string): NetworkDeviceStatus | undefined {
+  switch (status) {
+    case 'up':
+    case 'online':
+    case 'ok':
+      return 'up'
+    case 'down':
+    case 'offline':
+      return 'down'
+    case 'partial down':
+    case 'partially down':
+      return 'partially down'
+    case 'unknown':
+      return 'unknown'
+    default:
+      return undefined
+  }
 }
 
 export function useNetworkSocket(url: string) {
@@ -48,16 +69,19 @@ export function useNetworkSocket(url: string) {
       currentSocket.onmessage = (event: MessageEvent<string>) => {
         try {
           const update = JSON.parse(event.data) as Partial<NetworkStatusUpdate>
-          const ipAddress = update.ip_address?.trim()
-          const status = update.status?.toLowerCase()
+          const ipAddress = typeof update.ip_address === 'string' ? update.ip_address.trim() : ''
+          const rawStatus = typeof update.status === 'string'
+            ? update.status.trim().toLowerCase().replace(/[\s_-]+/g, ' ')
+            : ''
+          const status = normalizeStatus(rawStatus)
 
-          if (!ipAddress || (status !== 'up' && status !== 'down')) {
+          if (!ipAddress || !status) {
             console.error('Invalid network status update received:', update)
             return
           }
 
           latestUpdate.value = {
-            device_name: update.device_name?.trim() || ipAddress,
+            device_name: typeof update.device_name === 'string' ? update.device_name.trim() || ipAddress : ipAddress,
             ip_address: ipAddress,
             status
           }

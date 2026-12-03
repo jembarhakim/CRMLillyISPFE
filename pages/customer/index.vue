@@ -64,7 +64,10 @@ const deviceStatus = ref<string>('unknown');
 const activeIncidents = ref<ActiveIncident[]>([]);
 const isCheckingStatus = ref(false);
 const isLoading = ref(true);
+const currentTime = ref(Date.now());
 let statusRefreshInterval: NodeJS.Timeout | null = null;
+let greetingRefreshInterval: ReturnType<typeof setInterval> | null = null;
+const authStore = useAuthStore();
 
 // Tab Menu System (Kembali ke desain & label asli)
 const activeTab = ref<'bayar' | 'lapor' | 'paket' | 'monitoring'>('bayar');
@@ -112,6 +115,10 @@ async function loadActiveIncidents() {
 }
 
 onMounted(async () => {
+  greetingRefreshInterval = setInterval(() => {
+    currentTime.value = Date.now();
+  }, 60000);
+
   try {
     await getData();
     await loadActiveIncidents();
@@ -125,7 +132,13 @@ onMounted(async () => {
 
 onUnmounted(() => {
   if (statusRefreshInterval) clearInterval(statusRefreshInterval);
+  if (greetingRefreshInterval) clearInterval(greetingRefreshInterval);
 });
+
+async function logoutCustomer() {
+  authStore.logout();
+  await navigateTo('/customer/login');
+}
 
 async function checkDeviceStatus() {
   if (!dashboardResponse.value.network_device?.mac_address) {
@@ -151,9 +164,16 @@ const status = computed(() => {
 const unpaidInvoices = computed(() => (dashboardResponse.value.invoice || []).filter((i) => i.status !== 'paid'));
 const unpaidTotal = computed(() => unpaidInvoices.value.reduce((sum, i) => sum + (i.amount || 0), 0));
 
-const firstName = computed(() => (dashboardResponse.value.customer?.name || '').trim().split(/\s+/)[0] || 'Pelanggan');
+const customerName = computed(() =>
+  dashboardResponse.value.customer?.name?.trim() || authStore.user.name?.trim() || 'Pelanggan'
+);
+const jakartaHourFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Jakarta',
+  hour: '2-digit',
+  hourCycle: 'h23',
+});
 const greeting = computed(() => {
-  const hour = new Date().getHours();
+  const hour = Number(jakartaHourFormatter.format(currentTime.value));
   if (hour < 11) return "Selamat Pagi";
   if (hour < 15) return "Selamat Siang";
   if (hour < 18) return "Selamat Sore";
@@ -208,11 +228,18 @@ const lastInvoiceDateText = computed(() =>
             <span class="font-bold tracking-wide">LILLY ISP</span>
             <span class="text-gray-400 hidden sm:inline">| Portal Pelanggan</span>
           </div>
-          <NuxtLink to="/"
-            class="text-gray-300 hover:text-white transition-colors flex items-center gap-1.5 font-medium">
-            <LucideIcon name="home" :size="13" />
-            <span>Beranda Web</span>
-          </NuxtLink>
+          <div class="flex items-center gap-4">
+            <NuxtLink to="/"
+              class="text-gray-300 hover:text-white transition-colors flex items-center gap-1.5 font-medium">
+              <LucideIcon name="home" :size="13" />
+              <span>Beranda Web</span>
+            </NuxtLink>
+            <button type="button" @click="logoutCustomer"
+              class="text-gray-300 hover:text-white transition-colors flex items-center gap-1.5 font-medium">
+              <LucideIcon name="log-out" :size="13" />
+              <span>Keluar</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -248,7 +275,7 @@ const lastInvoiceDateText = computed(() =>
             <div>
               <p class="text-sm font-semibold text-[#A93133] tracking-wide">{{ greeting }}</p>
               <h1 class="text-3xl sm:text-4xl font-extrabold text-[#000000] mt-1">
-                Selamat Datang, {{ firstName }}
+                {{ customerName }}
               </h1>
             </div>
             <div
