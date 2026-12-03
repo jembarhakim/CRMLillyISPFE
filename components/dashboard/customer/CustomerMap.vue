@@ -1,16 +1,16 @@
 <template>
-  <div class="customer-map h-[600px] w-full relative flex overflow-hidden bg-gray-50 dark:bg-gray-900 flex-col md:flex-row rounded-lg border border-gray-200 mt-6 shadow-sm">
+  <div class="customer-map h-[600px] w-full relative flex overflow-hidden bg-gray-50 flex-col md:flex-row rounded-lg border border-gray-200 mt-6 shadow-sm">
 
     <!-- Sidebar List -->
     <div 
       :class="[
-        'transition-all duration-300 ease-in-out bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 flex flex-col z-20 absolute md:relative h-full w-full md:w-80 shadow-lg md:shadow-none',
+        'customer-map-sidebar transition-all duration-300 ease-in-out bg-[#f6e5e7] border-r border-[#e8c9cc] flex flex-col z-20 absolute md:relative h-full w-full md:w-80 shadow-lg md:shadow-none text-gray-900',
         isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
       ]"
     >
-      <div class="p-4 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
-        <h2 class="font-semibold text-lg text-gray-900 dark:text-gray-100 flex items-center gap-2">
-          <LucideIcon name="Map" :size="20" class="text-primary" />
+      <div class="bg-gradient-to-r from-[#f0cdd0] to-[#f9e9ea] p-4 border-b border-[#e8c9cc] flex items-center justify-between">
+        <h2 class="font-semibold text-lg text-gray-900 flex items-center gap-2">
+          <LucideIcon name="Map" :size="20" class="text-[#A93133]" />
           Lokasi Pelanggan
         </h2>
         <UButton 
@@ -23,10 +23,9 @@
       </div>
 
       <!-- Filters in sidebar for mobile -->
-      <div class="p-4 flex flex-col gap-3 border-b border-gray-200 dark:border-gray-800 shrink-0">
+      <div class="bg-[#f2dfe1] p-4 flex flex-col gap-3 border-b border-[#e8c9cc] shrink-0">
         <UInput
           v-model="searchQuery"
-          icon="i-heroicons-magnifying-glass"
           placeholder="Cari nama, telepon, atau alamat..."
           class="w-full"
           :loading="isLoading"
@@ -38,6 +37,8 @@
           placeholder="Saring berdasarkan area"
           value-attribute="value"
           option-attribute="label"
+          :select-class="lightSelectClass"
+          :ui-menu="lightSelectMenuUi"
           class="w-full"
         />
 
@@ -47,6 +48,8 @@
           placeholder="Saring berdasarkan jenis pelanggan"
           value-attribute="value"
           option-attribute="label"
+          :select-class="lightSelectClass"
+          :ui-menu="lightSelectMenuUi"
           class="w-full"
         />
 
@@ -56,11 +59,13 @@
           placeholder="Filter by Site"
           value-attribute="value"
           option-attribute="label"
+          :select-class="lightSelectClass"
+          :ui-menu="lightSelectMenuUi"
           class="w-full"
         />
       </div>
 
-      <div class="flex-1 overflow-y-auto p-2">
+      <div class="flex-1 overflow-y-auto bg-[#faeff0] p-2">
         <div v-if="isLoading" class="space-y-3 p-2">
           <div v-for="i in 5" :key="i" class="h-16 w-full rounded-lg bg-gray-200 animate-pulse" />
         </div>
@@ -72,16 +77,16 @@
           <div 
             v-for="customer in filteredCustomers" 
             :key="customer.id"
-            class="p-3 rounded-lg border border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer transition-colors"
+            class="rounded-lg border border-gray-200 bg-white p-3 shadow-sm hover:border-[#d9a1a3] hover:bg-[#fffafa] cursor-pointer transition-colors"
             @click="focusCustomer(customer)"
           >
             <div class="flex justify-between items-start mb-1">
-              <span class="font-medium text-sm text-gray-900 dark:text-gray-100 line-clamp-1">{{ customer.name }}</span>
+              <span class="font-medium text-sm text-gray-900 line-clamp-1">{{ customer.name }}</span>
               <UBadge :color="getTypeColor(customer)" size="xs" variant="subtle">
                 {{ getTypeName(customer) }}
               </UBadge>
             </div>
-            <p class="text-xs text-gray-600 dark:text-gray-300 flex items-center gap-1 mb-1 line-clamp-1">
+            <p class="text-xs text-gray-600 flex items-center gap-1 mb-1 line-clamp-1">
               <LucideIcon name="map-pin" :size="12" />
               {{ customer.area?.name_subdistrict || customer.area?.name_city || 'Area tidak diketahui' }}
             </p>
@@ -92,9 +97,9 @@
           </div>
         </div>
 
-        <div class="mt-5 border-t border-gray-200 dark:border-gray-800 pt-4">
+        <div class="mt-5 border-t border-gray-200 pt-4">
           <div class="flex items-center justify-between px-2 mb-2">
-            <h3 class="font-semibold text-sm text-gray-900 dark:text-gray-100">Router The Dude</h3>
+            <h3 class="font-semibold text-sm text-gray-900">Router The Dude</h3>
             <UBadge color="blue" size="xs">{{ filteredDudeDevices.length }}</UBadge>
           </div>
           <p v-if="!isLoading && filteredDudeDevices.length === 0" class="px-2 py-3 text-xs text-gray-500">
@@ -104,7 +109,7 @@
             v-for="device in filteredDudeDevices"
             :key="device.id"
             type="button"
-            class="w-full text-left p-3 mb-2 rounded-lg border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+            class="w-full text-left p-3 mb-2 rounded-lg border border-gray-200 bg-white text-gray-900 shadow-sm hover:border-[#d9a1a3] hover:bg-[#fffafa] transition-colors"
             @click="editDudeDevice(device)"
           >
             <span class="flex items-center justify-between gap-2">
@@ -124,22 +129,6 @@
 
     <!-- Map Container -->
     <div class="flex-1 relative h-full w-full z-10">
-      <div class="absolute top-4 left-1/2 z-[1100] -translate-x-1/2">
-        <div class="flex items-center rounded-lg border border-gray-200 bg-white/95 p-1 shadow-md">
-          <UButton
-            v-for="site in siteOptions"
-            :key="site.value"
-            size="xs"
-            :color="selectedSite === site.value ? 'primary' : 'gray'"
-            :variant="selectedSite === site.value ? 'solid' : 'ghost'"
-            class="whitespace-nowrap"
-            @click="selectedSite = site.value"
-          >
-            {{ site.label }}
-            <span class="ml-1 opacity-75">({{ site.count ?? 0 }})</span>
-          </UButton>
-        </div>
-      </div>
       <div
         class="absolute top-4 right-4 z-[1100] rounded-lg border px-3 py-2 shadow-md backdrop-blur-sm"
         :class="isSocketConnected
@@ -429,22 +418,30 @@
           </LControl>
           
           <!-- Kontrol peta di kanan atas -->
-          <LControl position="topright" class="!mt-4 !mr-4 border-none shadow-none bg-transparent">
+          <LControl position="topright" class="!mt-16 !mr-4 border-none shadow-none bg-transparent">
             <div class="flex flex-col gap-2">
-              <UButton 
-                icon="i-heroicons-arrows-pointing-out" 
-                color="white" 
+              <UButton
+                color="primary"
                 title="Tampilkan semua penanda"
-                class="shadow-md"
+                aria-label="Tampilkan semua penanda"
+                class="map-control-button shadow-md"
                 @click="fitBounds"
-              />
-              <UButton 
-                icon="i-heroicons-map-pin" 
-                color="white" 
+              >
+                <template #leading>
+                  <LucideIcon name="map" :size="20" class="map-control-icon" />
+                </template>
+              </UButton>
+              <UButton
+                color="primary"
                 title="Lokasi saya"
-                class="shadow-md"
+                aria-label="Lokasi saya"
+                class="map-control-button shadow-md"
                 @click="goToMyLocation"
-              />
+              >
+                <template #leading>
+                  <LucideIcon name="map-pin" :size="20" class="map-control-icon" />
+                </template>
+              </UButton>
             </div>
           </LControl>
 
@@ -476,26 +473,26 @@
               </div>
 
               <!-- ONT optical status legend (GenieACS) -->
-              <div class="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700">
-                <div class="font-semibold text-gray-700 dark:text-gray-200 mb-1">
+              <div class="mt-3 border-t border-gray-200 pt-3">
+                <div class="mb-1 font-semibold text-slate-800">
                   Status Redaman ONT
                 </div>
                 <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs">
                   <span class="flex items-center gap-1.5">
                     <span class="inline-block w-3 h-3 rounded-full" style="background-color:#22c55e"></span>
-                    <span class="text-gray-600">Normal</span>
+                    <span class="text-slate-700">Normal</span>
                   </span>
                   <span class="flex items-center gap-1.5">
                     <span class="inline-block w-3 h-3 rounded-full" style="background-color:#f59e0b"></span>
-                    <span class="text-gray-600">Warning</span>
+                    <span class="text-slate-700">Warning</span>
                   </span>
                   <span class="flex items-center gap-1.5">
                     <span class="inline-block w-3 h-3 rounded-full" style="background-color:#ef4444"></span>
-                    <span class="text-gray-600">Critical</span>
+                    <span class="text-slate-700">Critical</span>
                   </span>
                   <span class="flex items-center gap-1.5">
                     <span class="inline-block w-3 h-3 rounded-full" style="background-color:#9ca3af"></span>
-                    <span class="text-gray-600">Belum terdata / Offline</span>
+                    <span class="text-slate-700">Belum terdata / Offline</span>
                   </span>
                 </div>
               </div>
@@ -560,10 +557,7 @@ import { useRuntimeConfig } from '#imports'
 import { customerAdminApi } from '@/api/admin/customer'
 import { dudeDeviceAdminApi } from '@/api/admin/dude-device'
 import { networkDeviceAdminApi } from '@/api/admin/network-device'
-import { assetItemAdminApi } from '@/api/admin/asset-item'
 import { areaAdminApi } from '@/api/admin/area'
-import { useApiHost } from '@/composables/useApiHost'
-import { useCookie } from '#app'
 import { useNotification } from '@/composables/useNotification'
 import { useNetworkSocket, type NetworkDeviceStatus } from '@/composables/useNetworkSocket'
 import LucideIcon from '@/components/LucideIcon.vue'
@@ -587,7 +581,7 @@ const showTopologyNodes = ref(true)
 const showCableRoutes = ref(true)
 const mapBaseLayer = ref<'streets' | 'satellite'>('streets')
 
-// ONT status map keyed by customer id (from GenieACS via /api/map/ont-status)
+// ONT status map keyed by customer id.
 const ontStatuses = ref<Map<string, any>>(new Map())
 const DEFAULT_AREA_CENTER: [number, number] = [-8.1672231, 112.6918261]
 const DEFAULT_AREA_NAMES = ['turen', 'talangsuko', 'talang suko', 'saggrahan', 'sagrahan', 'sunggrahan', 'sung sagrahan']
@@ -618,6 +612,23 @@ const searchQuery = ref('')
 const selectedArea = ref('')
 const selectedType = ref('all')
 const selectedSite = ref('all')
+const lightSelectClass = '!bg-white !text-gray-800 dark:!bg-white dark:!text-gray-800 !border-gray-300 dark:!border-gray-300'
+const lightSelectMenuUi = {
+  background: 'bg-white',
+  ring: 'ring-1 ring-gray-200',
+  empty: 'text-sm text-gray-500 px-2 py-1.5',
+  option: {
+    color: 'text-gray-800',
+    active: 'bg-gray-100 text-gray-900',
+    icon: {
+      active: 'text-gray-700',
+      inactive: 'text-gray-400'
+    },
+    selectedIcon: {
+      base: 'h-5 w-5 text-gray-700 flex-shrink-0'
+    }
+  }
+}
 
 const typeOptions = [
   { label: 'Semua jenis', value: 'all' },
@@ -701,51 +712,64 @@ const siteOptions = computed(() => {
 const fetchData = async () => {
   isLoading.value = true
   try {
-    const api = useApiHost()
-    const token = useCookie('auth_token').value
-    const headers = token ? { Authorization: `Bearer ${token}` } : {}
-    const [customerRes, deviceRes, areaRes, dudeDeviceRes, ontRes, cableRes, nodeRes, pppoeRes] = await Promise.all([
+    const [customerRes, deviceRes, areaRes, dudeDeviceRes] = await Promise.allSettled([
       customerAdminApi().getAllCustomers(),
       networkDeviceAdminApi().getAllNetworkDevices(),
       areaAdminApi().getAllAreas(),
-      dudeDeviceAdminApi().getAll(),
-      // ONT status from GenieACS — failure must not break the map
-      assetItemAdminApi().getOntMapStatus().catch(() => null),
-      $fetch(`${api.baseUrl}/api/admin/cable-routes`, { headers }).catch(() => null),
-      $fetch(`${api.baseUrl}/api/admin/network-nodes`, { headers }).catch(() => null),
-      $fetch(`${api.baseUrl}/api/admin/mikrotik/pppoe-active`, { headers }).catch(() => null)
-    ])
+      dudeDeviceAdminApi().getAll()
+    ] as const)
 
-    customers.value = customerRes?.data || []
-    networkDevices.value = deviceRes?.data || []
-    areas.value = areaRes?.data || []
-    dudeDevices.value = dudeDeviceRes?.data || []
-    cableRoutes.value = (cableRes as any)?.data || []
-    topologyNodes.value = ((nodeRes as any)?.data || []).filter((node: any) =>
-      node.latitude !== null && node.longitude !== null &&
-      ['odp', 'odc'].includes(String(node.type).toLowerCase())
-    )
-    pppoeSessions.value = (pppoeRes as any)?.data?.sessions ||
-      (pppoeRes as any)?.sessions || []
+    if (customerRes.status === 'rejected') {
+      throw new Error(`Pelanggan: ${getLoadErrorMessage(customerRes.reason)}`)
+    }
+    if (!Array.isArray(customerRes.value?.data)) {
+      throw new Error('Respons data pelanggan tidak valid.')
+    }
+    customers.value = customerRes.value.data
 
-    // Build a lookup of ONT status keyed by customer id
-    const ontList = ontRes?.data || []
-    const ontMap = new Map<string, any>()
-    ontList.forEach((item: any) => {
-      if (item?.customer_id) ontMap.set(String(item.customer_id), item)
-    })
-    ontStatuses.value = ontMap
+    const optionalFailures: string[] = []
+    const optionalData = (result: PromiseSettledResult<any>, label: string): any[] => {
+      if (result.status === 'fulfilled' && Array.isArray(result.value?.data)) {
+        return result.value.data
+      }
+
+      const error = result.status === 'rejected'
+        ? getLoadErrorMessage(result.reason)
+        : 'format respons tidak valid'
+      const message = `${label}: ${error}`
+      optionalFailures.push(message)
+      console.error(`Failed to load map ${label}:`, result.status === 'rejected' ? result.reason : result.value)
+      return []
+    }
+
+    networkDevices.value = optionalData(deviceRes, 'perangkat jaringan')
+    areas.value = optionalData(areaRes, 'area')
+    dudeDevices.value = optionalData(dudeDeviceRes, 'router The Dude')
+
+    cableRoutes.value = []
+    topologyNodes.value = []
+    pppoeSessions.value = []
+    ontStatuses.value = new Map()
+
+    if (optionalFailures.length > 0) {
+      notification.error('Sebagian data peta gagal dimuat', optionalFailures.join('; '))
+    }
 
     // Default map view: Turen, Talangsuko, and Saggrahan.
     setTimeout(() => {
       fitDefaultAreas()
     }, 500)
   } catch (error) {
-    notification.error('Gagal', 'Gagal memuat data peta')
-    console.error(error)
+    const message = getLoadErrorMessage(error)
+    notification.error('Gagal memuat data peta', message)
+    console.error('Failed to load customer map:', error)
   } finally {
     isLoading.value = false
   }
+}
+
+function getLoadErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Terjadi kesalahan yang tidak diketahui.'
 }
 
 // ============================================================================
@@ -824,12 +848,21 @@ const getOntIp = (customerId: any, fallback?: string): string => {
 }
 
 // Helpers
-const hasValidCoordinates = (customer: any) => {
-  if (!customer.latitude || !customer.longitude) return false
-  const lat = parseFloat(customer.latitude)
-  const lng = parseFloat(customer.longitude)
-  return !isNaN(lat) && !isNaN(lng) && (lat !== 0 || lng !== 0)
+const hasValidCoordinatePair = (latitude: any, longitude: any) => {
+  if (
+    latitude === null || latitude === undefined || String(latitude).trim() === '' ||
+    longitude === null || longitude === undefined || String(longitude).trim() === ''
+  ) return false
+
+  const lat = Number(latitude)
+  const lng = Number(longitude)
+  return Number.isFinite(lat) && Number.isFinite(lng) &&
+    lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 &&
+    (lat !== 0 || lng !== 0)
 }
+
+const hasValidCoordinates = (customer: any) =>
+  hasValidCoordinatePair(customer.latitude, customer.longitude)
 
 const getCustomerType = (customer: any) => {
   const isInternet = customer.is_internet === 'yes'
@@ -1023,9 +1056,7 @@ const filteredDudeDevices = computed(() => {
 })
 
 const hasDudeCoordinates = (device: any) =>
-  device.latitude !== null && device.latitude !== undefined &&
-  device.longitude !== null && device.longitude !== undefined &&
-  Number.isFinite(Number(device.latitude)) && Number.isFinite(Number(device.longitude))
+  hasValidCoordinatePair(device.latitude, device.longitude)
 
 const mappedDudeDevices = computed(() => filteredDudeDevices.value.filter(hasDudeCoordinates))
 
@@ -1306,7 +1337,7 @@ const fitDefaultAreas = () => {
         ].filter(Boolean).join(' ').toLowerCase().replace(/[^a-z0-9 ]/g, ' ')
         return DEFAULT_AREA_NAMES.some((name) => areaText.includes(name.replace(/[^a-z0-9 ]/g, ' ').trim()))
       })
-      .map((customer) => [parseFloat(customer.latitude), parseFloat(customer.longitude)])
+      .map((customer) => [Number(customer.latitude), Number(customer.longitude)])
 
     if (defaultCustomerCoordinates.length > 0) {
       const bounds = leaflet.value.latLngBounds(defaultCustomerCoordinates)
@@ -1319,6 +1350,7 @@ const fitDefaultAreas = () => {
     map.setView(DEFAULT_AREA_CENTER, 13)
   } catch (error) {
     console.error('Error fitting default areas:', error)
+    mapRef.value?.leafletObject?.setView(DEFAULT_AREA_CENTER, 13)
   }
 }
 
@@ -1396,6 +1428,28 @@ onUnmounted(() => {
 
 <style>
 /* Global styles for leaflet overrides if needed */
+.map-control-button,
+.dark .map-control-button {
+  background-color: #a93133 !important;
+  border-color: #8f282a !important;
+  color: #fff !important;
+}
+
+.map-control-button:hover,
+.dark .map-control-button:hover {
+  background-color: #8f282a !important;
+}
+
+.map-control-icon,
+.dark .map-control-icon {
+  color: #fff !important;
+}
+
+.dark .customer-map-sidebar {
+  background-color: #f6e5e7 !important;
+  color: #1f2937 !important;
+}
+
 .leaflet-popup-content-wrapper {
   border-radius: 0.75rem;
   box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);

@@ -3,7 +3,7 @@ import { watch, onMounted, ref, computed, nextTick } from 'vue'
 import FormCustomerInstallation from './FormCustomerInstallation.vue'
 import FormAddComponent from './FormAddCustomer.vue'
 import CustomerDetailModal from './CustomerDetailModal.vue'
-import CustomerMap from './CustomerMap.vue'
+import CustomerMap from '@/components/dashboard/customer/CustomerMap.vue'
 import CustomerDeleteConfirmationModal from '@/components/CustomerDeleteConfirmationModal.vue'
 import LucideIcon from '@/components/LucideIcon.vue'
 import BroadcastFeature from '@/components/BroadcastFeature.vue'
@@ -612,37 +612,83 @@ const columns = [
   },
 ];
 
-const page = ref(1);
-const pageCount = 5;
-
 const q = ref("");
 const statusFilter = ref("all"); // Device status filter: 'all', 'down', 'mixed', 'up', 'unknown', 'off'
 const invoiceFilter = ref("all"); // Invoice status filter: 'all', 'unpaid', 'pending', 'unpaid_pending'
+const areaFilter = ref("all");
 
-// Reset page when filters change
-watch([q, statusFilter, invoiceFilter], () => {
-  page.value = 1;
+function getCustomerAreaKey(customer: any): string {
+  const area = customer?.area;
+  const areaId = area?.id ?? customer?.area_id;
+  if (areaId !== null && areaId !== undefined && String(areaId).trim()) {
+    return `id:${areaId}`;
+  }
+
+  const areaCode = area?.code_name ?? customer?.area_code;
+  if (areaCode && String(areaCode).trim()) {
+    return `code:${String(areaCode).trim().toLowerCase()}`;
+  }
+
+  const cityName = area?.name_city;
+  if (cityName && String(cityName).trim()) {
+    return `name:${String(cityName).trim().toLowerCase()}`;
+  }
+
+  return "unknown";
+}
+
+const customerAreaOptions = computed(() => {
+  const options = new Map<string, string>();
+
+  customer.value.forEach((customerItem: any) => {
+    const key = getCustomerAreaKey(customerItem);
+    if (key === "unknown") return;
+
+    const area = customerItem.area;
+    const label =
+      [area?.name_city, area?.name_subdistrict, area?.name_village]
+        .filter(Boolean)
+        .join(" - ") ||
+      area?.code_name ||
+      customerItem.area_code;
+    if (label && !options.has(key)) options.set(key, label);
+  });
+
+  return Array.from(options, ([value, label]) => ({ value, label })).sort(
+    (first, second) => first.label.localeCompare(second.label, "id")
+  );
 });
 
-const rows = computed(() => {
+const customersWithoutAreaCount = computed(
+  () => customer.value.filter((customerItem: any) => getCustomerAreaKey(customerItem) === "unknown").length
+);
+
+const filteredCustomers = computed(() => {
   // Return empty array if data is not loaded yet
   if (!customer.value || customer.value.length === 0) {
     return [];
   }
 
   let dataToShow = customer.value;
+  const searchTerm = q.value.trim().toLowerCase();
 
   // Apply search filter if query exists
-  if (q.value) {
+  if (searchTerm) {
     dataToShow = customer.value.filter((customer) => {
       return Object.values(customer).some((value) => {
-        return String(value).toLowerCase().includes(q.value.toLowerCase());
+        return String(value).toLowerCase().includes(searchTerm);
       });
     });
   }
 
   // Filter out any invalid/null/undefined rows
   dataToShow = dataToShow.filter((customer) => customer != null && typeof customer === 'object');
+
+  if (areaFilter.value !== "all") {
+    dataToShow = dataToShow.filter(
+      (customer) => getCustomerAreaKey(customer) === areaFilter.value
+    );
+  }
 
   // Apply device status filter
   if (statusFilter.value !== "all") {
@@ -676,7 +722,7 @@ const rows = computed(() => {
     return [];
   }
 
-  const sortedData = dataToShow.sort((a: any, b: any) => {
+  return [...dataToShow].sort((a: any, b: any) => {
     // Safety check for null/undefined
     if (!a || !b) return 0;
     
@@ -685,8 +731,8 @@ const rows = computed(() => {
 
     // Priority order: down > mixed > up > unknown > off
     const statusPriority = { down: 0, mixed: 1, up: 2, unknown: 3, off: 4 };
-    const aPriority = statusPriority[aStatus] || 4;
-    const bPriority = statusPriority[bStatus] || 4;
+    const aPriority = statusPriority[aStatus] ?? 4;
+    const bPriority = statusPriority[bStatus] ?? 4;
 
     // If different priorities, sort by priority
     if (aPriority !== bPriority) {
@@ -697,27 +743,14 @@ const rows = computed(() => {
     if (!a.name || !b.name) return 0;
     return a.name.localeCompare(b.name);
   });
-
-  return sortedData.slice((page.value - 1) * pageCount, page.value * pageCount);
 });
 
-let customerData = customer;
-
-// const filteredRows = computed(() => {
-//     if (!q.value) {
-//         customerData = customer
-//         return customer.value.slice((page.value - 1) * pageCount, (page.value) * pageCount)
-//     }
-
-//     const newData = customer.value.filter((person) => {
-//         return Object.values(person).some((value) => {
-//             // person with paginate
-//             return String(value).toLowerCase().includes(q.value.toLowerCase())
-//         })
-//     })
-//     customerData.value = newData
-//     return newData.slice((page.value - 1) * pageCount, (page.value) * pageCount)
-// })
+const rows = computed(() => {
+  return filteredCustomers.value.map((customer, index) => ({
+    ...customer,
+    number: index + 1,
+  }));
+});
 
 const isOpen = ref(false);
 const showDetailModal = ref(false);
@@ -1078,158 +1111,94 @@ const relatedCustomers = computed(() => {
             <LucideIcon name="rotate-cw" :size="16" />
           </template>
         </UButton>
+      </div>
+      </template>
+    </AdminPageHeader>
+
+    <!-- Search -->
+    <div>
+      <div class="flex-1 search-input-wrapper">
+        <UInput
+          v-model="q"
+          placeholder="Cari nama, email, atau nomor telepon pelanggan..."
+          class="w-full customer-search"
+        >
+          <template #leading>
+            <LucideIcon name="search" :size="16" class="text-[#A93133]" />
+          </template>
+        </UInput>
+      </div>
+    </div>
+
+    <!-- Compact status filters -->
+    <div class="customer-filter-panel rounded-2xl border bg-white p-4">
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(3,minmax(0,1fr))_auto] xl:items-end">
+        <label class="flex flex-col gap-1 text-xs font-semibold text-gray-600">
+          <span>Status perangkat</span>
+          <select
+            v-model="statusFilter"
+            class="customer-filter-select"
+            @change="invoiceFilter = 'all'"
+          >
+            <option value="all">Semua status ({{ customer.length }})</option>
+            <option value="down">Terputus ({{ getStatusCount('down') }})</option>
+            <option value="mixed">Bervariasi ({{ getStatusCount('mixed') }})</option>
+            <option value="up">Terhubung ({{ getStatusCount('up') }})</option>
+            <option value="unknown">Tidak diketahui ({{ getStatusCount('unknown') }})</option>
+            <option value="off">Tanpa perangkat ({{ getStatusCount('off') }})</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-xs font-semibold text-gray-600">
+          <span>Area pelanggan</span>
+          <select v-model="areaFilter" class="customer-filter-select">
+            <option value="all">Semua area ({{ customer.length }})</option>
+            <option
+              v-for="area in customerAreaOptions"
+              :key="area.value"
+              :value="area.value"
+            >
+              {{ area.label }}
+            </option>
+            <option v-if="customersWithoutAreaCount" value="unknown">
+              Area belum ditentukan ({{ customersWithoutAreaCount }})
+            </option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-xs font-semibold text-gray-600">
+          <span>Status tagihan</span>
+          <select
+            v-model="invoiceFilter"
+            class="customer-filter-select"
+            @change="statusFilter = 'all'"
+          >
+            <option value="all">Semua tagihan</option>
+            <option value="unpaid_pending">
+              Belum dibayar / menunggu ({{
+                customer.filter((item: any) => item.hasUnpaidInvoice || item.hasPendingInvoice).length
+              }})
+            </option>
+          </select>
+        </label>
         <UButton
-          v-if="statusFilter !== 'all' || invoiceFilter !== 'all'"
+          v-if="statusFilter !== 'all' || invoiceFilter !== 'all' || areaFilter !== 'all'"
           label="Hapus Filter"
+          class="w-full xl:min-w-36"
+          color="gray"
+          variant="outline"
           @click="
             statusFilter = 'all';
             invoiceFilter = 'all';
+            areaFilter = 'all';
           "
-          class="w-full sm:w-auto hover:bg-gray-900 hover:text-white transition-colors"
-          color="gray"
-          variant="outline"
         >
           <template #leading>
             <LucideIcon name="x" :size="16" />
           </template>
         </UButton>
       </div>
-      </template>
-    </AdminPageHeader>
-
-    <!-- Search and Filter -->
-    <div class="flex flex-col sm:flex-row gap-4">
-      <div class="flex-1 search-input-wrapper">
-        <UInput
-          v-model="q"
-          placeholder="Cari nama, email, atau nomor telepon pelanggan..."
-          class="w-full text-white placeholder:text-white/70"
-        >
-          <template #leading>
-            <LucideIcon name="search" :size="16" style="color: #FFFFFF;" />
-          </template>
-        </UInput>
-      </div>
-    </div>
-
-    <!-- Status Filter Buttons -->
-    <div class="bg-white rounded-lg border border-gray-200 p-4">
-      <div class="flex flex-wrap gap-2 items-center">
-        <!-- Device Status Filters -->
-        <UButton
-          :color="statusFilter === 'all' ? 'primary' : 'gray'"
-          :variant="statusFilter === 'all' ? 'solid' : 'outline'"
-          @click="
-            statusFilter = 'all';
-            invoiceFilter = 'all';
-          "
-          class="flex items-center gap-2"
-        >
-          <div class="w-3 h-3 bg-gray-400 rounded-full"></div>
-          <span>Semua</span>
-          <span class="ml-1 text-xs opacity-75">({{ customer.length }})</span>
-        </UButton>
-        <UButton
-          :color="statusFilter === 'down' ? 'red' : 'gray'"
-          :variant="statusFilter === 'down' ? 'solid' : 'outline'"
-          @click="
-            statusFilter = statusFilter === 'down' ? 'all' : 'down';
-            invoiceFilter = 'all';
-          "
-          class="flex items-center gap-2"
-        >
-          <div class="w-3 h-3 bg-red-500 rounded-full"></div>
-          <span>Terputus</span>
-          <span class="ml-1 text-xs opacity-75"
-            >({{ getStatusCount("down") }})</span
-          >
-        </UButton>
-        <UButton
-          :color="statusFilter === 'mixed' ? 'orange' : 'gray'"
-          :variant="statusFilter === 'mixed' ? 'solid' : 'outline'"
-          @click="
-            statusFilter = statusFilter === 'mixed' ? 'all' : 'mixed';
-            invoiceFilter = 'all';
-          "
-          class="flex items-center gap-2"
-        >
-          <div class="w-3 h-3 bg-orange-500 rounded-full"></div>
-          <span>Bervariasi</span>
-          <span class="ml-1 text-xs opacity-75"
-            >({{ getStatusCount("mixed") }})</span
-          >
-        </UButton>
-        <UButton
-          :color="statusFilter === 'up' ? 'green' : 'gray'"
-          :variant="statusFilter === 'up' ? 'solid' : 'outline'"
-          @click="
-            statusFilter = statusFilter === 'up' ? 'all' : 'up';
-            invoiceFilter = 'all';
-          "
-          class="flex items-center gap-2"
-        >
-          <div class="w-3 h-3 bg-green-500 rounded-full"></div>
-          <span>Terhubung</span>
-          <span class="ml-1 text-xs opacity-75"
-            >({{ getStatusCount("up") }})</span
-          >
-        </UButton>
-        <UButton
-          :color="statusFilter === 'unknown' ? 'gray' : 'gray'"
-          :variant="statusFilter === 'unknown' ? 'solid' : 'outline'"
-          @click="
-            statusFilter = statusFilter === 'unknown' ? 'all' : 'unknown';
-            invoiceFilter = 'all';
-          "
-          class="flex items-center gap-2"
-        >
-          <div class="w-3 h-3 bg-gray-500 rounded-full"></div>
-          <span>Tidak diketahui</span>
-          <span class="ml-1 text-xs opacity-75"
-            >({{ getStatusCount("unknown") }})</span
-          >
-        </UButton>
-        <UButton
-          :color="statusFilter === 'off' ? 'gray' : 'gray'"
-          :variant="statusFilter === 'off' ? 'solid' : 'outline'"
-          @click="
-            statusFilter = statusFilter === 'off' ? 'all' : 'off';
-            invoiceFilter = 'all';
-          "
-          class="flex items-center gap-2"
-        >
-          <div class="w-3 h-3 bg-gray-300 rounded-full"></div>
-          <span>Tanpa Perangkat</span>
-          <span class="ml-1 text-xs opacity-75"
-            >({{ getStatusCount("off") }})</span
-          >
-        </UButton>
-
-        <!-- Separator -->
-        <div class="w-px h-6 bg-gray-300 mx-1"></div>
-
-        <!-- Invoice Status Filters -->
-        <UButton
-          :color="invoiceFilter === 'unpaid_pending' ? 'yellow' : 'gray'"
-          :variant="invoiceFilter === 'unpaid_pending' ? 'solid' : 'outline'"
-          @click="
-            invoiceFilter =
-              invoiceFilter === 'unpaid_pending' ? 'all' : 'unpaid_pending';
-            statusFilter = 'all';
-          "
-          class="flex items-center gap-2"
-        >
-          <div class="w-3 h-3 bg-yellow-500 rounded-full"></div>
-          <span>Belum Dibayar/Menunggu</span>
-          <span class="ml-1 text-xs opacity-75"
-            >({{
-              customer.filter(
-                (c: any) => c.hasUnpaidInvoice || c.hasPendingInvoice
-              ).length
-            }})</span
-          >
-        </UButton>
-      </div>
+      <p class="mt-3 text-xs text-gray-500">
+        Menampilkan {{ filteredCustomers.length }} pelanggan
+      </p>
     </div>
 
     <!-- Mobile Card View -->
@@ -1420,11 +1389,11 @@ const relatedCustomers = computed(() => {
 
     <!-- Desktop Table View -->
     <div class="hidden sm:block">
-      <div class="bg-white rounded-lg border border-gray-200 overflow-hidden">
+      <div class="overflow-hidden rounded border bg-white">
         <UTable :rows="rows" :columns="columns" class="w-full customer-table">
           <template #number-data="{ row }">
             <div class="table-cell-content">
-              <span class="text-sm font-medium text-gray-700">{{ row.number }}</span>
+              <span class="customer-row-number">{{ row.number }}</span>
             </div>
           </template>
 
@@ -1433,12 +1402,12 @@ const relatedCustomers = computed(() => {
               <button
                 @click="OpenCustomerDetailModal(row.id)"
                 :class="[
-                  'hover:underline font-medium',
+                  'font-semibold text-[#A93133] transition-colors hover:text-[#852529] hover:underline',
                   getCustomerDeviceStatus(row) === 'down'
-                    ? 'text-red-600 hover:text-red-800'
+                    ? 'text-[#A93133]'
                     : getCustomerDeviceStatus(row) === 'mixed'
-                    ? 'text-orange-600 hover:text-orange-800'
-                    : 'text-blue-600 hover:text-blue-800',
+                    ? 'text-orange-700'
+                    : 'text-[#A93133]',
                 ]"
               >
                 {{ row.name }}
@@ -1457,36 +1426,36 @@ const relatedCustomers = computed(() => {
               <div class="flex flex-col gap-1 items-start">
                 <!-- Status Badge -->
                 <span v-if="!row.hasInstallationReport" 
-                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700 whitespace-nowrap">
+                      class="inline-flex items-center px-2 py-0.5 rounded-full border border-emerald-100 bg-emerald-50 text-xs font-medium text-emerald-700 whitespace-nowrap">
                   <LucideIcon name="check-circle" :size="12" class="mr-1" />
                   Aktif
                 </span>
                 <span v-else-if="getCustomerDeviceStatus(row) === 'down'" 
-                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700 whitespace-nowrap">
+                      class="inline-flex items-center px-2 py-0.5 rounded-full border border-rose-100 bg-rose-50 text-xs font-medium text-rose-700 whitespace-nowrap">
                   <LucideIcon name="x-circle" :size="12" class="mr-1" />
                   Terputus
-                  <span v-if="row.installationReportCount > 0" class="ml-1 text-red-600 font-semibold">
+                  <span v-if="row.installationReportCount > 0" class="ml-1 font-semibold text-rose-700">
                     ({{ row.installationReportCount }} laporan)
                   </span>
                 </span>
                 <span v-else-if="getCustomerDeviceStatus(row) === 'mixed'" 
-                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-700 whitespace-nowrap">
+                      class="inline-flex items-center px-2 py-0.5 rounded-full border border-amber-100 bg-amber-50 text-xs font-medium text-amber-700 whitespace-nowrap">
                   <LucideIcon name="alert-triangle" :size="12" class="mr-1" />
                   Campuran
-                  <span v-if="row.installationReportCount > 0" class="ml-1 text-orange-600 font-semibold">
+                  <span v-if="row.installationReportCount > 0" class="ml-1 font-semibold text-amber-700">
                     ({{ row.installationReportCount }} laporan)
                   </span>
                 </span>
                 <span v-else-if="getCustomerDeviceStatus(row) === 'up'" 
-                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700 whitespace-nowrap">
+                      class="inline-flex items-center px-2 py-0.5 rounded-full border border-emerald-100 bg-emerald-50 text-xs font-medium text-emerald-700 whitespace-nowrap">
                   <LucideIcon name="check-circle" :size="12" class="mr-1" />
                   Terhubung
-                  <span v-if="row.installationReportCount > 0" class="ml-1 text-green-600 font-semibold">
+                  <span v-if="row.installationReportCount > 0" class="ml-1 font-semibold text-emerald-700">
                     ({{ row.installationReportCount }} laporan)
                   </span>
                 </span>
                 <span v-else 
-                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700 whitespace-nowrap">
+                      class="inline-flex items-center px-2 py-0.5 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-slate-600 whitespace-nowrap">
                   <LucideIcon name="question-mark-circle" :size="12" class="mr-1" />
                   Tidak diketahui
                 </span>
@@ -1511,7 +1480,7 @@ const relatedCustomers = computed(() => {
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="text-sm text-gray-700 whitespace-nowrap">{{ row.area?.name_city || 'Tidak tersedia' }}</span>
                 <span v-if="row.area?.code_name" 
-                      class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-600 whitespace-nowrap">
+                      class="inline-flex items-center px-1.5 py-0.5 rounded-md text-xs font-semibold bg-[#f9ebeb] text-[#A93133] whitespace-nowrap">
                   {{ row.area.code_name }}
                 </span>
               </div>
@@ -1524,7 +1493,7 @@ const relatedCustomers = computed(() => {
                 <div class="flex flex-col gap-1">
                   <template v-for="(product, index) in row.products" :key="product.id">
                     <div class="flex items-center gap-1.5">
-                      <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700 whitespace-nowrap">
+                      <span class="inline-flex items-center rounded-full border border-emerald-100 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 whitespace-nowrap">
                         {{ product.name }}
                       </span>
                       <span v-if="product.downloadSpeed && product.uploadSpeed" 
@@ -1545,17 +1514,17 @@ const relatedCustomers = computed(() => {
             <div class="table-cell-content">
               <div class="flex flex-wrap gap-1 items-center">
                 <span v-if="row.is_internet === 'yes'" 
-                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 whitespace-nowrap">
+                      class="inline-flex items-center rounded-full border border-[#eadbdd] bg-[#f8eeee] px-2 py-0.5 text-xs font-medium text-[#7f3033] whitespace-nowrap">
                   <LucideIcon name="wifi" :size="12" class="mr-1" />
                   Internet
                 </span>
                 <span v-if="row.is_collaborator === 'yes'" 
-                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800 whitespace-nowrap">
+                      class="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700 whitespace-nowrap">
                   <LucideIcon name="handshake" :size="12" class="mr-1" />
                   Mitra
                 </span>
                 <span v-if="row.is_internet !== 'yes' && row.is_collaborator !== 'yes'" 
-                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800 whitespace-nowrap">
+                      class="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-600 whitespace-nowrap">
                   <LucideIcon name="user" :size="12" class="mr-1" />
                   Regular
                 </span>
@@ -1567,7 +1536,7 @@ const relatedCustomers = computed(() => {
             <div class="table-cell-content">
               <div class="flex justify-center">
                 <UDropdown :items="items(row)">
-                  <UButton color="gray" size="sm">
+                  <UButton color="red" variant="ghost" size="sm" class="customer-table-action">
                     <LucideIcon name="ellipsis-vertical" :size="16" />
                   </UButton>
                 </UDropdown>
@@ -1576,27 +1545,6 @@ const relatedCustomers = computed(() => {
           </template>
         </UTable>
       </div>
-    </div>
-
-    <!-- Pagination -->
-    <div class="flex justify-center sm:justify-end">
-      <UPagination
-        v-model="page"
-        :page-count="pageCount"
-        :total="customer.length"
-      />
-    </div>
-
-    <!-- Customer Mapping Section -->
-    <div class="mt-8 bg-white p-4 sm:p-6 rounded-lg border border-gray-200">
-      <div class="mb-4">
-        <h2 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-          <LucideIcon name="map" :size="24" class="text-primary" />
-          Peta Sebaran Pelanggan
-        </h2>
-        <p class="text-sm text-gray-500">Peta lokasi seluruh instalasi pelanggan aktif</p>
-      </div>
-      <CustomerMap @view-detail="OpenCustomerDetailModal" />
     </div>
 
     <!-- Customer Detail Modal -->
@@ -1872,159 +1820,205 @@ const relatedCustomers = computed(() => {
 
 /* Search input text color - ensure white text is visible */
 .search-input-wrapper :deep(input) {
-  color: white !important;
+  color: #292524 !important;
+  background-color: #ffffff !important;
+  border: 1px solid #e6dfe0 !important;
+  border-radius: 0.75rem !important;
+  box-shadow: 0 1px 2px rgba(41, 37, 36, 0.04);
+}
+
+.search-input-wrapper :deep(input:focus) {
+  border-color: #a93133 !important;
+  box-shadow: 0 0 0 3px rgba(169, 49, 51, 0.12) !important;
 }
 
 .search-input-wrapper :deep(input::placeholder) {
-  color: rgba(255, 255, 255, 0.7) !important;
+  color: #8b8182 !important;
+  opacity: 1;
 }
 
-/* Search icon color - ensure white icon */
+/* Keep the search affordance visible on the light input surface. */
 .search-input-wrapper :deep([class*="leading"] svg),
 .search-input-wrapper :deep([class*="leading"] path),
 .search-input-wrapper :deep(svg) {
-  color: #FFFFFF !important;
-  stroke: #FFFFFF !important;
+  color: #a93133 !important;
+  stroke: #a93133 !important;
 }
 
-/* Table styling for better appearance and alignment */
+.customer-filter-panel {
+  border-color: #e7e1e2;
+  box-shadow: 0 2px 8px rgba(41, 37, 36, 0.035);
+}
+
+.customer-filter-select {
+  appearance: auto;
+  width: 100%;
+  min-height: 2.75rem;
+  border: 1px solid #e7e1e2 !important;
+  background: #ffffff !important;
+  color: #292524 !important;
+  opacity: 1 !important;
+  color-scheme: light;
+  border-radius: 0.75rem !important;
+  padding: 0.625rem 2.25rem 0.625rem 0.75rem;
+  font-size: 0.875rem;
+  box-shadow: 0 1px 2px rgba(41, 37, 36, 0.04);
+}
+
+.customer-filter-select option {
+  background: #ffffff;
+  color: #292524;
+}
+
+.customer-filter-select:focus {
+  border-color: #a93133 !important;
+  background: #ffffff !important;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(169, 49, 51, 0.12) !important;
+}
+
+/* Customer table: softer separators, brand accents, and predictable columns. */
 .customer-table :deep(table) {
-  border-collapse: separate;
+  border-collapse: collapse;
   border-spacing: 0;
   width: 100%;
-  table-layout: auto;
+  min-width: 0;
+  table-layout: fixed;
 }
 
 .customer-table :deep(th) {
-  padding: 12px 16px !important;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0.75rem 0.5rem !important;
   font-weight: 600 !important;
-  font-size: 0.875rem !important;
-  color: #374151 !important;
-  background-color: #f9fafb !important;
-  border-bottom: 2px solid #e5e7eb !important;
-  white-space: nowrap;
+  font-size: 0.75rem !important;
+  line-height: 1.25rem !important;
+  color: #64748b !important;
+  background-color: #f8fafc !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  white-space: normal;
   vertical-align: middle !important;
   text-align: left;
+  text-transform: uppercase;
+  border-left: 0 !important;
+  border-right: 0 !important;
 }
 
-/* Column width adjustments */
+/* Fixed proportions keep all columns aligned without an oversized table. */
 .customer-table :deep(th:first-child),
 .customer-table :deep(td:first-child) {
   width: 5%;
-  min-width: 60px;
 }
 
 .customer-table :deep(th:nth-child(2)),
 .customer-table :deep(td:nth-child(2)) {
   width: 12%;
-  min-width: 120px;
-  max-width: 200px;
 }
 
 .customer-table :deep(th:nth-child(3)),
 .customer-table :deep(td:nth-child(3)) {
-  width: 10%;
-  min-width: 100px;
-  max-width: 140px;
+  width: 12%;
 }
 
 .customer-table :deep(th:nth-child(4)),
 .customer-table :deep(td:nth-child(4)) {
-  width: 12%;
-  min-width: 130px;
-  max-width: 180px;
+  width: 19%;
 }
 
 .customer-table :deep(th:nth-child(5)),
 .customer-table :deep(td:nth-child(5)) {
-  width: 20%;
-  min-width: 200px;
-  max-width: 350px;
+  width: 16%;
 }
 
 .customer-table :deep(th:nth-child(6)),
 .customer-table :deep(td:nth-child(6)) {
-  width: 12%;
-  min-width: 120px;
-  max-width: 200px;
+  width: 9%;
 }
 
 .customer-table :deep(th:nth-child(7)),
 .customer-table :deep(td:nth-child(7)) {
-  width: 15%;
-  min-width: 180px;
-  max-width: 300px;
+  width: 12%;
 }
 
 .customer-table :deep(th:nth-child(8)),
 .customer-table :deep(td:nth-child(8)) {
-  width: 10%;
-  min-width: 120px;
-  max-width: 180px;
+  width: 9%;
 }
 
 .customer-table :deep(th:last-child),
 .customer-table :deep(td:last-child) {
   width: 6%;
-  min-width: 80px;
   text-align: center;
 }
 
 .customer-table :deep(td) {
-  padding: 12px 16px !important;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0.75rem 0.5rem !important;
+  overflow-wrap: anywhere;
   vertical-align: middle !important;
-  border-bottom: 1px solid #e5e7eb !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  color: #475569 !important;
   font-size: 0.875rem !important;
+  line-height: 1.25rem;
+}
+
+.customer-row-number {
+  display: inline-flex;
+  min-width: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.375rem;
+  background-color: #f8fafc;
+  padding: 0.15rem 0.25rem;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .customer-table :deep(tbody tr) {
-  transition: background-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+  background-color: #ffffff;
+  transition: background-color 0.15s ease-in-out;
 }
 
 .customer-table :deep(tbody tr:hover) {
-  background-color: #f9fafb !important;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+  background-color: #f8fafc !important;
 }
 
 .customer-table :deep(tbody tr:nth-child(even)) {
   background-color: #ffffff !important;
 }
 
-.customer-table :deep(tbody tr:nth-child(even):hover) {
-  background-color: #f9fafb !important;
-}
-
 /* Table cell content wrapper for consistent alignment */
 .table-cell-content {
   display: flex;
   align-items: center;
-  min-height: 32px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 36px;
   vertical-align: middle;
-}
-
-/* Special alignment for name column with badges */
-.table-cell-content-name {
-  display: flex;
-  align-items: flex-start;
-  min-height: 32px;
-  vertical-align: middle;
-  padding: 4px 0;
 }
 
 /* Special alignment for product column */
 .table-cell-content-product {
   display: flex;
   align-items: center;
-  min-height: 32px;
+  min-height: 36px;
   vertical-align: middle;
+  overflow-wrap: anywhere;
 }
 
 /* Special alignment for address column */
 .table-cell-content-address {
   display: flex;
   align-items: center;
-  min-height: 32px;
+  min-height: 36px;
   vertical-align: middle;
+  min-width: 0;
 }
 
 /* Address text with ellipsis */
@@ -2044,6 +2038,33 @@ const relatedCustomers = computed(() => {
 /* Ensure badges are properly aligned */
 .customer-table :deep(.inline-flex) {
   vertical-align: middle;
+}
+
+.customer-table :deep(td:nth-child(2) button) {
+  max-width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.customer-table :deep(td:nth-child(3) span) {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
+.customer-table :deep(td:nth-child(4) .inline-flex),
+.customer-table :deep(td:nth-child(7) .inline-flex),
+.customer-table :deep(td:nth-child(8) .inline-flex) {
+  white-space: nowrap !important;
+}
+
+.customer-table :deep(.customer-table-action) {
+  color: #a93133 !important;
+  border-radius: 0.625rem;
+}
+
+.customer-table :deep(.customer-table-action:hover) {
+  background-color: #f9ebeb !important;
 }
 
 /* Mobile Actions Button - Ensure visibility */

@@ -205,12 +205,18 @@ function restoreSidebarScrollPosition() {
   }
 }
 
-const isActiveMenuItem = (menuLink: string): boolean => {
+const activeMenuLink = computed(() => {
   const currentPath = route.path
-  if (menuLink === '/dashboard' && currentPath === '/dashboard') return true
-  if (menuLink !== '/dashboard' && currentPath.startsWith(menuLink)) return true
-  return false
-}
+  return userMenu.value
+    .map((item) => item.link)
+    .filter((menuLink) =>
+      currentPath === menuLink ||
+      (menuLink !== '/dashboard' && currentPath.startsWith(`${menuLink}/`))
+    )
+    .sort((first, second) => second.length - first.length)[0] ?? null
+})
+
+const isActiveMenuItem = (menuLink: string): boolean => activeMenuLink.value === menuLink
 
 const toggleSidebar = () => { showSidebar.value = !showSidebar.value }
 const toggleMobileSidebar = () => { showMobileSidebar.value = !showMobileSidebar.value }

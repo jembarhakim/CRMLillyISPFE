@@ -139,6 +139,13 @@ export const MAIN_MENU: MenuItem[] = [
     description: 'Customer management'
   },
   {
+    label: 'Peta Pelanggan',
+    icon: 'heroicons:map',
+    link: '/dashboard/customer-map',
+    feature: 'customer',
+    description: 'Peta sebaran lokasi pelanggan'
+  },
+  {
     label: 'Area',
     icon: 'heroicons:map',
     link: '/dashboard/area',
