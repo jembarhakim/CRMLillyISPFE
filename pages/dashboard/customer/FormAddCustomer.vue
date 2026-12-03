@@ -4,6 +4,7 @@ import type { FormSubmitEvent } from "#ui/types";
 import { reactive, watch, ref, onMounted, onUnmounted, nextTick } from "vue";
 import { customerAdminApi } from "@/api/admin/customer";
 import { areaAdminApi } from "@/api/admin/area";
+import type { ResolveAreaRequest } from "@/types/requests/area";
 // Removed internet package and network device imports - handled during installation
 import { userManagementAdminApi } from "@/api/admin/user-management";
 import { companyAdminApi } from "@/api/admin/company";
@@ -90,7 +91,6 @@ const schema = object({
   name: string().required(),
   alias: string().optional(),
   address: string().required(),
-  area_id: string().required(),
   phone: string().required(),
   latitude: string().required(),
   longitude: string().required(),
@@ -104,6 +104,30 @@ const schema = object({
 type Schema = InferType<typeof schema>;
 
 const notification = useNotification();
+
+type ReverseGeocodeAddress = {
+  county?: string;
+  city?: string;
+  municipality?: string;
+  state_district?: string;
+  town?: string;
+  city_district?: string;
+  district?: string;
+  subdistrict?: string;
+  village?: string;
+  suburb?: string;
+  hamlet?: string;
+  neighbourhood?: string;
+  quarter?: string;
+};
+
+type ReverseGeocodeResponse = {
+  success: boolean;
+  data?: {
+    display_name?: string;
+    address?: ReverseGeocodeAddress;
+  };
+};
 
 const state = reactive({
   name: "",
@@ -119,6 +143,67 @@ const state = reactive({
   is_internet: "yes",
   is_collaborator: "no",
 });
+
+const isResolvingLocation = ref(false);
+const locationResolutionError = ref("");
+const areaFields = reactive<ResolveAreaRequest>({
+  name_city: "",
+  name_subdistrict: "",
+  name_village: "",
+});
+let reverseGeocodeRequestId = 0;
+
+function firstAddressValue(...values: Array<string | undefined>): string {
+  return values.map((value) => value?.trim()).find((value) => Boolean(value)) || "";
+}
+
+function extractAreaNames(data?: ReverseGeocodeResponse["data"]): ResolveAreaRequest {
+  const address = data?.address || {};
+  const displayParts = (data?.display_name || "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const cityPartIndex = displayParts.findIndex((part) =>
+    /^(kabupaten|kab\.|kota)(?:\s|$)/i.test(part),
+  );
+  const displayCity = cityPartIndex >= 0 ? displayParts[cityPartIndex] : "";
+  const localParts = cityPartIndex >= 0 ? displayParts.slice(0, cityPartIndex) : [];
+
+  const nameCity = firstAddressValue(
+    address.county,
+    displayCity,
+    address.state_district,
+    address.municipality,
+    address.city,
+    address.town,
+  );
+  const cityCandidate = address.city?.trim();
+  const townCandidate = address.town?.trim();
+  const nameVillage = firstAddressValue(
+    address.village,
+    localParts[localParts.length - 1],
+    address.suburb,
+    address.hamlet,
+    address.neighbourhood,
+    address.quarter,
+  );
+  const villagePartIndex = localParts.lastIndexOf(nameVillage);
+  const displaySubdistrict = villagePartIndex > 0 ? localParts[villagePartIndex - 1] : "";
+  const area = {
+    name_city: nameCity,
+    name_subdistrict: firstAddressValue(
+      address.city_district,
+      address.district,
+      address.subdistrict,
+      townCandidate && townCandidate.toLowerCase() !== nameCity.toLowerCase() ? townCandidate : undefined,
+      cityCandidate && cityCandidate.toLowerCase() !== nameCity.toLowerCase() ? cityCandidate : undefined,
+      displaySubdistrict,
+    ),
+    name_village: nameVillage,
+  };
+
+  return area;
+}
 
 // Network device state removed - will be handled during installation report creation
 
@@ -158,36 +243,70 @@ function closeModal() {
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
   console.log("Form submitted with data:", state);
-  // Do something with event.data
-  if (props.isEdit) {
-    try {
-      const response = await customerAdminApi().editCustomer(props.data.id, state);
-      notification.success('Berhasil', response.message);
-      onSuccess();
-    } catch (error: any) {
-      notification.error('Gagal', error.message || 'Gagal memperbarui data pelanggan');
-    }
-  } else {
-    try {
-      // Create customer - network device will be created during installation
-      const customerResponse = await customerAdminApi().createCustomer(state);
-      notification.success('Berhasil', customerResponse.message);
-      onSuccess();
-    } catch (error: any) {
-      notification.error('Gagal', error.message || 'Gagal menambahkan pelanggan');
-    }
+  if (isResolvingLocation.value) {
+    notification.error("Lokasi sedang diproses", "Tunggu sampai alamat lokasi selesai dimuat");
+    return;
   }
 
+  try {
+    let areaId = state.area_id;
+    const areaNames = {
+      name_city: areaFields.name_city.trim(),
+      name_subdistrict: areaFields.name_subdistrict.trim(),
+      name_village: areaFields.name_village.trim(),
+    };
+    if (Object.values(areaNames).every(Boolean)) {
+      const areaResponse = await areaAdminApi().resolveArea(areaNames);
+      areaId = areaResponse.data?.id || "";
+      if (!areaId) {
+        throw new Error("Server tidak mengembalikan area untuk lokasi ini");
+      }
+      state.area_id = areaId;
+    }
+
+    if (!areaId) {
+      notification.error(
+        "Lokasi belum bisa disimpan",
+        "Lengkapi desa/kelurahan, kecamatan, dan kabupaten/kota; area akan dicocokkan atau dibuat otomatis saat disimpan",
+      );
+      return;
+    }
+
+    const customerData = { ...state, area_id: areaId };
+    if (props.isEdit) {
+      const response = await customerAdminApi().editCustomer(props.data.id, customerData);
+      notification.success("Berhasil", response.message);
+      onSuccess();
+      return;
+    }
+
+    const customerResponse = await customerAdminApi().createCustomer(customerData);
+    notification.success("Berhasil", customerResponse.message);
+    onSuccess();
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Gagal menyimpan data pelanggan";
+    notification.error("Gagal", message);
+  }
 }
 
 function onMarkerDrag(e: any) {
   const latlng = e.target.getLatLng();
+  const longitude = ((latlng.lng + 180) % 360 + 360) % 360 - 180;
   state.latitude = latlng.lat;
-  state.longitude = latlng.lng;
-  reverseGeocode(latlng.lat, latlng.lng);
+  state.longitude = longitude;
+  void reverseGeocode(latlng.lat, longitude);
 }
 
 async function reverseGeocode(lat: number, lng: number) {
+  const requestId = ++reverseGeocodeRequestId;
+  isResolvingLocation.value = true;
+  locationResolutionError.value = "";
+  areaFields.name_city = "";
+  areaFields.name_subdistrict = "";
+  areaFields.name_village = "";
+  state.area_id = "";
+  state.address = "";
+
   try {
     const api = useApiHost();
     // @ts-expect-error - Nuxt auto-imports
@@ -207,16 +326,53 @@ async function reverseGeocode(lat: number, lng: number) {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
     
-    const result = await response.json();
+    const result = await response.json() as ReverseGeocodeResponse;
+    if (requestId !== reverseGeocodeRequestId) return;
+
     if (result.success && result.data) {
-      state.address = result.data.display_name || "Address not found";
+      state.address = result.data.display_name || "";
+      const areaNames = extractAreaNames(result.data);
+      areaFields.name_city = areaNames.name_city;
+      areaFields.name_subdistrict = areaNames.name_subdistrict;
+      areaFields.name_village = areaNames.name_village;
+      if (!Object.values(areaNames).every((value) => value.trim())) {
+        throw new Error("Peta tidak mengembalikan desa/kelurahan, kecamatan, dan kabupaten/kota lengkap");
+      }
     } else {
-      state.address = "Alamat tidak ditemukan";
+      throw new Error("Alamat tidak ditemukan");
     }
-  } catch (error) {
+  } catch (error: unknown) {
+    if (requestId !== reverseGeocodeRequestId) return;
     console.error("Reverse geocoding failed:", error);
-    state.address = "Gagal mengambil alamat";
+    locationResolutionError.value = error instanceof Error
+      ? error.message
+      : "Gagal mengambil alamat dan wilayah";
+    if (!state.address) state.address = "Gagal mengambil alamat";
+  } finally {
+    if (requestId === reverseGeocodeRequestId) {
+      isResolvingLocation.value = false;
+    }
   }
+}
+
+function onCoordinatesChanged() {
+  const latitude = Number(state.latitude);
+  const longitude = Number(state.longitude);
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    state.area_id = "";
+    state.address = "";
+    areaFields.name_city = "";
+    areaFields.name_subdistrict = "";
+    areaFields.name_village = "";
+    locationResolutionError.value = "Koordinat lintang atau bujur tidak valid";
+    return;
+  }
+  void reverseGeocode(latitude, longitude);
+}
+
+function clearLocationResolutionError() {
+  locationResolutionError.value = "";
 }
 
 async function moveToMyLocation() {
@@ -226,7 +382,7 @@ async function moveToMyLocation() {
         const { latitude, longitude } = position.coords;
         state.latitude = latitude;
         state.longitude = longitude;
-        reverseGeocode(latitude, longitude);
+        void reverseGeocode(latitude, longitude);
       },
       (error) => {
         console.error("Error getting location:", error);
@@ -238,7 +394,6 @@ async function moveToMyLocation() {
 }
 
 
-const areas = ref<{label: string, value: string}[]>([]);
 const salesRepresentatives = ref<{label: string, value: string}[]>([]);
 const companies = ref<{label: string, value: string}[]>([]);
 
@@ -272,13 +427,6 @@ function openDatePicker(event?: Event) {
 }
 
 async function getDataOptions() {
-  areaAdminApi().getAllAreas().then((response) => {
-    areas.value = response.data.map((value: any, index: number) => ({
-      label: value.name_city + "-" + value.name_subdistrict + "-" + value.name_village,
-      value: value.id
-    }))
-  })
-
   // Get sales representatives (users with SUPERADMIN role - ADMIN role no longer exists)
   userManagementAdminApi().getAllUsers({ query: { role: "SUPERADMIN" } }).then((response) => {
     salesRepresentatives.value = response.data.map((value: any, index: number) => ({
@@ -1006,24 +1154,6 @@ body.customer-form-modal-open [id^="headlessui-menu"] [class*="bg-black"],
                    />
                  </UFormGroup>
                  
-                 <UFormGroup name="area_code">
-                   <template #label>
-                     <div class="flex items-center gap-2">
-                       <LucideIcon name="map" :size="16" class="text-gray-600" />
-                       <span class="text-black font-medium">Wilayah</span>
-                     </div>
-                   </template>
-                   <USelectMenu 
-                     v-model="state.area_id" 
-                     :options="areas" 
-                     value-attribute="value" 
-                     option-attribute="label" 
-                     placeholder="Pilih area"
-                     class="w-full customer-select"
-                     searchable
-                   />
-                 </UFormGroup>
-                 
                  <!-- Customer Type Selection -->
                  <div class="space-y-6 mt-6 pt-6 border-t border-gray-200">
                    <h4 class="text-xl font-bold text-black mb-3 flex items-center gap-2">
@@ -1269,6 +1399,52 @@ body.customer-form-modal-open [id^="headlessui-menu"] [class*="bg-black"],
                   readonly
                 />
               </UFormGroup>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                <UFormGroup name="name_village">
+                  <template #label>
+                    <span class="text-black font-medium">Desa/Kelurahan</span>
+                  </template>
+                  <UInput
+                    v-model="areaFields.name_village"
+                    placeholder="Terisi otomatis dari pin"
+                    :readonly="isResolvingLocation"
+                    @update:model-value="clearLocationResolutionError"
+                    class="w-full customer-input text-black"
+                  />
+                </UFormGroup>
+                <UFormGroup name="name_subdistrict">
+                  <template #label>
+                    <span class="text-black font-medium">Kecamatan</span>
+                  </template>
+                  <UInput
+                    v-model="areaFields.name_subdistrict"
+                    placeholder="Terisi otomatis dari pin"
+                    :readonly="isResolvingLocation"
+                    @update:model-value="clearLocationResolutionError"
+                    class="w-full customer-input text-black"
+                  />
+                </UFormGroup>
+                <UFormGroup name="name_city">
+                  <template #label>
+                    <span class="text-black font-medium">Kabupaten/Kota</span>
+                  </template>
+                  <UInput
+                    v-model="areaFields.name_city"
+                    placeholder="Terisi otomatis dari pin"
+                    :readonly="isResolvingLocation"
+                    @update:model-value="clearLocationResolutionError"
+                    class="w-full customer-input text-black"
+                  />
+                </UFormGroup>
+              </div>
+
+              <p v-if="isResolvingLocation" class="mb-4 text-sm text-blue-600">
+                Mendeteksi alamat dan wilayah dari pin...
+              </p>
+              <p v-else-if="locationResolutionError" class="mb-4 text-sm text-red-600">
+                {{ locationResolutionError }}
+              </p>
               
               <!-- Coordinates -->
               <UFormGroup name="coordinates">
@@ -1289,6 +1465,7 @@ body.customer-form-modal-open [id^="headlessui-menu"] [class*="bg-black"],
                       placeholder="Garis lintang"
                       type="number" 
                       step="any"
+                      @change="onCoordinatesChanged"
                       class="w-full customer-input"
                     />
                   </div>
@@ -1302,6 +1479,7 @@ body.customer-form-modal-open [id^="headlessui-menu"] [class*="bg-black"],
                       placeholder="Garis bujur"
                       type="number" 
                       step="any"
+                      @change="onCoordinatesChanged"
                       class="w-full customer-input"
                     />
                   </div>

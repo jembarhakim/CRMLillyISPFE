@@ -1,4 +1,4 @@
-import type { CreateAreaRequest } from "@/types/requests/area";
+import type { CreateAreaRequest, ResolveAreaRequest } from "@/types/requests/area";
 import type { CreateCompanyRequest } from "@/types/requests/company";
 
 export const areaAdminApi = () => {
@@ -48,6 +48,22 @@ export const areaAdminApi = () => {
       if (!response.ok) {
         const errorData = await response.json();
         throw new Error(errorData.message || 'Login failed');
+      }
+      return response.json();
+    },
+
+    resolveArea: async (data: ResolveAreaRequest) => {
+      const response = await fetch(`${api}/api/admin/area/resolve`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${useCookie("token").value}`,
+        },
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || "Gagal mencocokkan area");
       }
       return response.json();
     },
