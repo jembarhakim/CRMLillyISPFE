@@ -106,6 +106,9 @@ export function useRolePermissions() {
   // Check if user is finance
   const isFinance = computed(() => userRole.value === ROLES.FINANCE)
 
+  // Check if user is management
+  const isManagement = computed(() => userRole.value === ROLES.MANAJEMEN)
+
   // Get all available roles
   const availableRoles = computed(() => Object.values(ROLES))
 
@@ -140,6 +143,7 @@ export function useRolePermissions() {
     isNOC,
     isTechnician,
     isFinance,
+    isManagement,
     
     // Constants
     ROLES,

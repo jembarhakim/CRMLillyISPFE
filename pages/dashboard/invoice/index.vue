@@ -18,9 +18,12 @@ import LucideIcon from "@/components/LucideIcon.vue";
 import { accountAdminApi } from "@/api/admin/account";
 import { transactionAdminApi } from "@/api/admin/transaction";
 import { useCustomToast } from "@/composables/useCustomToast";
+import { useRolePermissions } from "@/composables/useRolePermissions";
 
 // Initialize notification early so it's available for all functions
 const notification = useNotification();
+const { can } = useRolePermissions();
+const canManageInvoices = computed(() => can("invoice:manage"));
 
 // Dynamic import for client-side only usage
 // Set page title
@@ -1014,56 +1017,51 @@ const filteredRows = computed(() => {
 });
 
 const items = (row: any) => {
-  const menuItems = [
-    [
+  const baseActions: any[] = [
+    {
+      label: "Kirim WhatsApp",
+
+      click: () => sendWhatsapp(row.customer.phone, row.id),
+    },
+
+    {
+      label: isPdfViewed(row.id) ? "PDF Sudah Dilihat" : "Unduh PDF",
+
+      disabled: isPdfViewed(row.id),
+
+      click: () => handlePdfView(row.id),
+    },
+  ];
+
+  if (canManageInvoices.value) {
+    const cid = row.customer_id || row.customer?.id;
+    const available = !cid || !activeRecurringCustomerIds.value.has(cid);
+    baseActions.push(
       {
-        label: "Kirim WhatsApp",
+        label: available ? "Mulai Penagihan Berulang" : "Sudah Berulang",
 
-        click: () => sendWhatsapp(row.customer.phone, row.id),
+        disabled: !available,
+
+        click: () => available && openStartRecurringModal(row),
       },
-
-      {
-        label: isPdfViewed(row.id) ? "PDF Sudah Dilihat" : "Unduh PDF",
-
-        disabled: isPdfViewed(row.id),
-
-        click: () => handlePdfView(row.id),
-      },
-
-      (() => {
-        const cid = row.customer_id || row.customer?.id;
-
-        // Allow starting recurring when customer id is missing (new/partial rows)
-
-        // and only block when there is a known active recurring for this customer
-
-        const available = !cid || !activeRecurringCustomerIds.value.has(cid);
-
-        return {
-          label: available ? "Mulai Penagihan Berulang" : "Sudah Berulang",
-
-          disabled: !available,
-
-          click: () => available && openStartRecurringModal(row),
-        };
-      })(),
-
       {
         label: "Ubah",
 
         click: () => OpenModalAddCustomer(true, row),
       },
-    ],
+    );
+  }
 
-    [
+  const menuItems = [baseActions];
+  if (canManageInvoices.value) {
+    menuItems.push([
       {
         label: "Hapus",
 
         click: () => deleteData(row.id),
       },
-    ],
-  ];
-
+    ]);
+  }
 
   return menuItems;
 };
@@ -1507,7 +1505,7 @@ async function printAllUnpaidInvoices() {
   />
   <div class="flex justify-between items-center mb-4">
     <div class="flex gap-2 mb-4">
-      <UButton label="Tambah Tagihan" @click="OpenModalAddCustomer(false, null)" />
+      <UButton v-if="canManageInvoices" label="Tambah Tagihan" @click="OpenModalAddCustomer(false, null)" />
 
       <UButton
         color="blue"
@@ -1684,6 +1682,7 @@ async function printAllUnpaidInvoices() {
 
         <div v-if="row.status === 'pending'" class="space-y-2">
           <button
+            v-if="canManageInvoices"
             @click="openPartialPaymentModal(row)"
             class="inline-flex items-center px-2 py-1 text-xs font-medium rounded-full bg-yellow-100 text-yellow-800 hover:bg-yellow-200 transition-colors cursor-pointer w-full justify-center"
             title="Klik untuk melakukan pembayaran sebagian"
@@ -1704,6 +1703,12 @@ async function printAllUnpaidInvoices() {
               ></path>
             </svg>
           </button>
+          <span
+            v-else
+            class="inline-flex items-center px-2 py-1 text-xs font-medium rounded-full bg-yellow-100 text-yellow-800 w-full justify-center"
+          >
+            {{ getInvoiceStatusLabel(row.status) }}
+          </span>
 
           <!-- Pending Reason Display -->
 
@@ -1743,6 +1748,7 @@ async function printAllUnpaidInvoices() {
           <!-- Mobile-friendly stacked buttons -->
 
           <div
+            v-if="canManageInvoices"
             class="flex flex-col space-y-1"
           >
             <UButton
@@ -1789,6 +1795,7 @@ async function printAllUnpaidInvoices() {
           <!-- Mobile-friendly stacked buttons -->
 
           <div
+            v-if="canManageInvoices"
             class="flex flex-col space-y-1"
           >
             <UButton

@@ -1,6 +1,14 @@
 import type { CreateCompanyRequest} from "@/types/requests/company";
 import type { CreateTransactionRequest } from "@/types/requests/transaction";
 
+const createHttpError = async (response: Response, fallback: string) => {
+  const errorData = await response.json().catch(() => ({} as Record<string, any>));
+  const err: any = new Error(errorData?.message || fallback);
+  err.status = response.status;
+  err.statusCode = response.status;
+  return err;
+};
+
 export const transactionAdminApi = () => {
   const api = useApiHost();
   return {
@@ -13,8 +21,7 @@ export const transactionAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to process transaction');
       }
       return response.json();
     },
@@ -29,8 +36,7 @@ export const transactionAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to process transaction');
       }
       return response.json();
     },
@@ -61,8 +67,7 @@ export const transactionAdminApi = () => {
         body: JSON.stringify(data),
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to process transaction');
       }
       return response.json();
     },
@@ -89,8 +94,7 @@ export const transactionAdminApi = () => {
         body: JSON.stringify(data),
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to process transaction');
       }
       return response.json();
     },
@@ -104,8 +108,7 @@ export const transactionAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to process transaction');
       }
       return response.json();
     },

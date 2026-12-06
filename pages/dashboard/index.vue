@@ -10,6 +10,19 @@ import { useLoading } from '@/composables/useLoading'
 import { transactionAdminApi } from "@/api/admin/transaction";
 
 const notification = useNotification();
+const authStore = useAuthStore();
+
+const isAuthError = (err: any): boolean => {
+  const status = err?.status ?? err?.statusCode ?? err?.response?.status;
+  if (status === 401 || status === 403) return true;
+  const msg = String(err?.data?.message || err?.message || '').toLowerCase();
+  return (
+    msg.includes('invalid token') ||
+    msg.includes('token expired') ||
+    msg.includes('unauthorized') ||
+    msg.includes('no valid authentication token')
+  );
+};
 
 // Apply auth middleware and layout
 definePageMeta({
@@ -335,6 +348,7 @@ const CardList = [
   { name: "Report Cash", total: 0 },
 ];
 
+if (authStore.isLoggedIn) {
 for (const card of CardList) {
   const option = {
     title: { text: '' },
@@ -361,6 +375,7 @@ for (const card of CardList) {
       });
       optionCardCustomer.value = option;
     } catch (err: any) {
+      if (isAuthError(err)) break;
       notification.error('Load Error', err.message || "Failed to load customer data", 3000);
     }
   }
@@ -378,6 +393,7 @@ for (const card of CardList) {
       (option.xAxis as any).data = graph.map((item: any) => { return item.name; });
       optionCardPacketPopular.value = option;
     } catch (err: any) {
+      if (isAuthError(err)) break;
       notification.error('Load Error', err.message || "Failed to load customer data", 3000);
     }
   }
@@ -395,6 +411,7 @@ for (const card of CardList) {
       (option.xAxis as any).data = graph.map((item: any) => { return item.name_city + " - " + item.name_subdistrict + " - " + item.name_village; });
       optionCardArea.value = option;
     } catch (err: any) {
+      if (isAuthError(err)) break;
       notification.error('Load Error', err.message || "Failed to load customer data", 3000);
     }
   }
@@ -414,9 +431,11 @@ for (const card of CardList) {
       });
       optionCardReportCash.value = option;
     } catch (err: any) {
+      if (isAuthError(err)) break;
       notification.error('Load Error', err.message || "Failed to load customer data", 3000);
     }
   }
+}
 }
 
 const columns = [
@@ -429,11 +448,12 @@ const columns = [
 ];
 
 async function getData() {
+  if (!authStore.isLoggedIn) return;
   invoiceAdminApi().getAllInvoices().then((response) => {
     response.data.forEach((customer: any) => { customer.number = response.data.indexOf(customer) + 1; });
     invoices.value = [...response.data];
   }).catch((err) => {
-    if (err?.status !== 401) { notification.error('Error', err?.message || 'Failed to load invoices', 3000); }
+    if (!isAuthError(err)) { notification.error('Error', err?.message || 'Failed to load invoices', 3000); }
   });
 
   transactionAdminApi().getAllTransactions(null).then((response) => {
@@ -444,13 +464,13 @@ async function getData() {
       return { number: index + 1, type_cash: transaction.type_cash.split("_")[0] + " " + (transaction.type_cash.split("_")[1] ? transaction.type_cash.split("_")[1] : ""), amount: transaction.amount, description: transaction.description }
     }).slice((1 - 1) * 5, (1) * 5);
   }).catch((err) => {
-    if (err?.status !== 401) { notification.error('Error', err?.message || 'Failed to load transactions', 3000); }
+    if (!isAuthError(err)) { notification.error('Error', err?.message || 'Failed to load transactions', 3000); }
   });
 
-  dashboardAdminApi().totalIncomeDashboard().then((response) => { totalIncome.value = response.data.total_income; }).catch((err) => { if (err?.status !== 401) { notification.error('Error', err?.message || 'Failed to load total income', 3000); } });
-  dashboardAdminApi().totalExpensesDashboard().then((response) => { totalExpenses.value = response.data.total_expenses; }).catch((err) => { if (err?.status !== 401) { notification.error('Error', err?.message || 'Failed to load total expenses', 3000); } });
-  dashboardAdminApi().totalNetWorthDashboard().then((response) => { totalNetWorth.value = response.data.total_net_worth; }).catch((err) => { if (err?.status !== 401) { notification.error('Error', err?.message || 'Failed to load net worth', 3000); } });
-  dashboardAdminApi().totalSalesDashboard().then((response) => { totalSales.value = response.data.total_sales; }).catch((err) => { if (err?.status !== 401) { notification.error('Error', err?.message || 'Failed to load total sales', 3000); } });
+  dashboardAdminApi().totalIncomeDashboard().then((response) => { totalIncome.value = response.data.total_income; }).catch((err) => { if (!isAuthError(err)) { notification.error('Error', err?.message || 'Failed to load total income', 3000); } });
+  dashboardAdminApi().totalExpensesDashboard().then((response) => { totalExpenses.value = response.data.total_expenses; }).catch((err) => { if (!isAuthError(err)) { notification.error('Error', err?.message || 'Failed to load total expenses', 3000); } });
+  dashboardAdminApi().totalNetWorthDashboard().then((response) => { totalNetWorth.value = response.data.total_net_worth; }).catch((err) => { if (!isAuthError(err)) { notification.error('Error', err?.message || 'Failed to load net worth', 3000); } });
+  dashboardAdminApi().totalSalesDashboard().then((response) => { totalSales.value = response.data.total_sales; }).catch((err) => { if (!isAuthError(err)) { notification.error('Error', err?.message || 'Failed to load total sales', 3000); } });
 }
 getData();
 
@@ -458,6 +478,7 @@ const { show, hide } = useLoading()
 
 // Function to get new dashboard data with optional filter parameters
 const getNewDashboardData = async (filterParams: any = {}) => {
+  if (!authStore.isLoggedIn) return;
   try {
     const statsResponse = await dashboardAdminApi().getDashboardStats(filterParams);
     dashboardStats.value = statsResponse.data;
@@ -496,11 +517,14 @@ const getNewDashboardData = async (filterParams: any = {}) => {
     const unpaidListResponse = await dashboardAdminApi().getUnpaidCustomersList();
     unpaidCustomersList.value = unpaidListResponse.data.unpaid_customers || [];
   } catch (error) {
-    notification.error('Dashboard Error', 'Failed to load dashboard data', 3000);
+    if (!isAuthError(error)) {
+      notification.error('Dashboard Error', 'Failed to load dashboard data', 3000);
+    }
   }
 };
 
 const getRecentTickets = async (filterParams: any = {}) => {
+  if (!authStore.isLoggedIn) return;
   try {
     try {
       const tt: any = await ticketsApi().troubleTypes();
@@ -513,7 +537,7 @@ const getRecentTickets = async (filterParams: any = {}) => {
     const response = await ticketsApi().list();
     recentTickets.value = (response as any)?.data || response || [];
   } catch (error: any) {
-    if (error?.status !== 401) { notification.error('Error', error?.message || 'Failed to load recent tickets', 3000); }
+    if (!isAuthError(error)) { notification.error('Error', error?.message || 'Failed to load recent tickets', 3000); }
     recentTickets.value = [];
   }
 }

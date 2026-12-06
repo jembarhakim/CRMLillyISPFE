@@ -113,7 +113,7 @@
             @click="editDudeDevice(device)"
           >
             <span class="flex items-center justify-between gap-2">
-              <span class="font-medium text-sm line-clamp-1">{{ device.device_name }}</span>
+              <span class="font-medium text-sm line-clamp-1">{{ device.display_name || device.device_name }}</span>
               <UBadge :color="getDudeStatusColor(device)" size="xs">
                 {{ formatStatusLabel(getDudeStatus(device)) }}
               </UBadge>
@@ -384,7 +384,7 @@
             <LPopup :options="{ maxWidth: 300 }">
               <div class="p-1 min-w-[200px]">
                 <div class="flex items-start justify-between gap-2 mb-2">
-                  <h3 class="font-bold text-base m-0 leading-tight text-gray-900">{{ device.device_name }}</h3>
+                  <h3 class="font-bold text-base m-0 leading-tight text-gray-900">{{ device.display_name || device.device_name }}</h3>
                   <UBadge :color="getDudeStatusColor(device)" size="xs">
                     {{ formatStatusLabel(getDudeStatus(device)) }}
                   </UBadge>
@@ -515,10 +515,13 @@
   <UModal v-model="isDudeEditorOpen">
     <div class="p-5">
       <div class="mb-4">
-        <h2 class="text-lg font-semibold">{{ editingDudeDevice?.device_name }}</h2>
+        <h2 class="text-lg font-semibold">{{ editingDudeDevice?.display_name || editingDudeDevice?.device_name }}</h2>
         <p class="text-sm text-gray-500">{{ editingDudeDevice?.ip_address }} · status {{ formatStatusLabel(getDudeStatus(editingDudeDevice || {})) }}</p>
       </div>
       <div class="space-y-3">
+        <UFormGroup label="Nama tampilan website (opsional)">
+          <UInput v-model="dudeForm.display_name" placeholder="Kosongkan untuk memakai nama dari The Dude" />
+        </UFormGroup>
         <UFormGroup label="Nama pengguna / pemilik router">
           <UInput v-model="dudeForm.user_name" placeholder="Nama pengguna" />
         </UFormGroup>
@@ -596,6 +599,7 @@ const isPickingDudeLocation = ref(false)
 const isSavingDudeDetails = ref(false)
 const editingDudeDevice = ref<any | null>(null)
 const dudeForm = ref({
+  display_name: '',
   user_name: '',
   user_phone: '',
   address: '',
@@ -612,20 +616,22 @@ const searchQuery = ref('')
 const selectedArea = ref('')
 const selectedType = ref('all')
 const selectedSite = ref('all')
-const lightSelectClass = '!bg-white !text-gray-800 dark:!bg-white dark:!text-gray-800 !border-gray-300 dark:!border-gray-300'
+const lightSelectClass = '!bg-[#faeff0] !text-gray-800 dark:!bg-[#faeff0] dark:!text-gray-800 !border-[#e8c9cc] dark:!border-[#e8c9cc]'
 const lightSelectMenuUi = {
-  background: 'bg-white',
-  ring: 'ring-1 ring-gray-200',
-  empty: 'text-sm text-gray-500 px-2 py-1.5',
+  base: 'relative focus:outline-none overflow-y-auto scroll-py-1 shadow-lg customer-map-select-options',
+  background: '!bg-[#f6e2e4] dark:!bg-[#f6e2e4]',
+  ring: 'ring-1 !ring-[#d9a1a3] dark:!ring-[#d9a1a3]',
+  empty: 'text-sm !text-slate-500 dark:!text-slate-500 px-2 py-1.5',
   option: {
-    color: 'text-gray-800',
-    active: 'bg-gray-100 text-gray-900',
+    color: '!text-slate-800 dark:!text-slate-800',
+    active: '!bg-[#f0cdd0] !text-slate-900 dark:!bg-[#f0cdd0] dark:!text-slate-900',
+    inactive: '!text-slate-800 dark:!text-slate-800',
     icon: {
-      active: 'text-gray-700',
-      inactive: 'text-gray-400'
+      active: '!text-slate-700 dark:!text-slate-700',
+      inactive: '!text-slate-400 dark:!text-slate-400'
     },
     selectedIcon: {
-      base: 'h-5 w-5 text-gray-700 flex-shrink-0'
+      base: 'h-5 w-5 !text-slate-700 dark:!text-slate-700 flex-shrink-0'
     }
   }
 }
@@ -686,6 +692,7 @@ const getCustomerSite = (customer: any): string => {
 const getDudeSite = (device: any): string => {
   const text = [
     device.device_name,
+    device.display_name,
     device.user_name,
     device.address,
     device.notes
@@ -1050,7 +1057,7 @@ const filteredDudeDevices = computed(() => {
       return false
     }
     if (!query) return true
-    return [device.device_name, device.ip_address, device.user_name, device.address]
+    return [device.display_name, device.device_name, device.ip_address, device.user_name, device.address]
       .some((value) => String(value || '').toLowerCase().includes(query))
   })
 })
@@ -1213,6 +1220,7 @@ const getDudeIcon = (device: any) => {
 const editDudeDevice = (device: any) => {
   editingDudeDevice.value = device
   dudeForm.value = {
+    display_name: device.display_name || '',
     user_name: device.user_name || '',
     user_phone: device.user_phone || '',
     address: device.address || '',
@@ -1246,7 +1254,14 @@ const saveDudeDetails = async () => {
       dudeForm.value
     )
     const updatedDevice = response?.data
-    if (!updatedDevice) throw new Error('Server tidak mengembalikan data router yang diperbarui')
+    if (
+      typeof updatedDevice !== 'object' ||
+      updatedDevice === null ||
+      !('id' in updatedDevice) ||
+      typeof updatedDevice.id !== 'string'
+    ) {
+      throw new Error('Server tidak mengembalikan data router yang diperbarui')
+    }
     dudeDevices.value = dudeDevices.value.map((device) =>
       device.id === updatedDevice.id ? updatedDevice : device
     )
@@ -1281,7 +1296,9 @@ watch(latestUpdate, async (update) => {
   } else {
     try {
       const response = await dudeDeviceAdminApi().getAll()
-      dudeDevices.value = response?.data || []
+      const devices = response?.data
+      if (!Array.isArray(devices)) throw new Error('Server mengembalikan daftar router dengan format tidak valid')
+      dudeDevices.value = devices
     } catch (error) {
       console.error('Unable to refresh The Dude devices after a status update:', error)
       notification.error('Gagal', 'Status diterima, tetapi daftar router The Dude gagal diperbarui')
@@ -1443,6 +1460,30 @@ onUnmounted(() => {
 .map-control-icon,
 .dark .map-control-icon {
   color: #fff !important;
+}
+
+.customer-map-select-options {
+  scrollbar-width: thin;
+  scrollbar-color: #c78689 #f6e2e4;
+}
+
+.customer-map-select-options::-webkit-scrollbar {
+  width: 8px;
+}
+
+.customer-map-select-options::-webkit-scrollbar-track {
+  background: #f6e2e4;
+  border-radius: 9999px;
+}
+
+.customer-map-select-options::-webkit-scrollbar-thumb {
+  background: #c78689;
+  border: 2px solid #f6e2e4;
+  border-radius: 9999px;
+}
+
+.customer-map-select-options::-webkit-scrollbar-thumb:hover {
+  background: #b86f73;
 }
 
 .dark .customer-map-sidebar {

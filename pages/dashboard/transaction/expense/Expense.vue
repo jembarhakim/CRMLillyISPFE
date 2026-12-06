@@ -4,6 +4,7 @@ import { formatIDR } from "@/helper/currency";
 import FormExpense from "./FormExpense.vue";
 import { transactionAdminApi } from "@/api/admin/transaction";
 import { useCustomToast } from "@/composables/useCustomToast";
+import { useRolePermissions } from "@/composables/useRolePermissions";
 
 // Set page title
 useHead({
@@ -157,24 +158,29 @@ function getCategoryCount(category: string) {
 }
 
 const toast = useCustomToast();
+const { can } = useRolePermissions();
+const canManageTransactions = computed(() => can("transaction:manage"));
 const modal = useModal();
 const count = ref(0);
 
-const items = (row: User) => [
-    [
-        {
-            label: "Edit",
-            icon: "i-heroicons-pencil-square-20-solid",
-            click: () => console.log("Edit", row.id),
-        },
-    ],
-    [
-        {
-            label: "Delete",
-            icon: "i-heroicons-trash-2-20-solid",
-        },
-    ],
-];
+const items = (row: User) => {
+    if (!canManageTransactions.value) return [];
+    return [
+        [
+            {
+                label: "Edit",
+                icon: "i-heroicons-pencil-square-20-solid",
+                click: () => console.log("Edit", row.id),
+            },
+        ],
+        [
+            {
+                label: "Delete",
+                icon: "i-heroicons-trash-2-20-solid",
+            },
+        ],
+    ];
+};
 const isOpen = ref(false);
 
 function openAddExpenseModal() {
@@ -226,7 +232,7 @@ async function deleteExpense(transactionId: string) {
 
 <template>
     <div class="space-y-4">
-        <UButton label="Add Expense" @click="openAddExpenseModal" />
+        <UButton v-if="canManageTransactions" label="Add Expense" @click="openAddExpenseModal" />
 
         <div class="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
             <div class="flex-1 w-full search-input-wrapper">

@@ -5,6 +5,7 @@ import FormDeposit from "./FormDeposit.vue";
 import FormRole from "./FormDeposit.vue";
 import { formatIDR } from "@/helper/currency";
 import { useCustomToast } from "@/composables/useCustomToast";
+import { useRolePermissions } from "@/composables/useRolePermissions";
 const props = defineProps<{
     data: any[];
     refresh?: () => Promise<void>;
@@ -158,25 +159,30 @@ function getCategoryCount(category: string) {
 }
 
 const toast = useCustomToast();
+const { can } = useRolePermissions();
+const canManageTransactions = computed(() => can("transaction:manage"));
 const modal = useModal();
 const count = ref(0);
 
-const items = (row: Deposit) => [
-    [
-        {
-            label: "Edit",
-            icon: "i-heroicons-pencil-square-20-solid",
-            click: () => openEditDepositModal(row.id.toString()),
-        },
-    ],
-    [
-        {
-            label: "Delete",
-            icon: "i-heroicons-trash-2-20-solid",
-            click: () => deleteDeposit(row.id.toString()),
-        },
-    ],
-];
+const items = (row: Deposit) => {
+    if (!canManageTransactions.value) return [];
+    return [
+        [
+            {
+                label: "Edit",
+                icon: "i-heroicons-pencil-square-20-solid",
+                click: () => openEditDepositModal(row.id.toString()),
+            },
+        ],
+        [
+            {
+                label: "Delete",
+                icon: "i-heroicons-trash-2-20-solid",
+                click: () => deleteDeposit(row.id.toString()),
+            },
+        ],
+    ];
+};
 
 const isOpen = ref(false);
 
@@ -228,7 +234,7 @@ async function deleteDeposit(transactionId: string) {
 
 <template>
     <div class="space-y-4">
-        <UButton label="Add Deposit" @click="openAddDepositModal" />
+        <UButton v-if="canManageTransactions" label="Add Deposit" @click="openAddDepositModal" />
 
         <div class="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
             <div class="flex-1 w-full search-input-wrapper">

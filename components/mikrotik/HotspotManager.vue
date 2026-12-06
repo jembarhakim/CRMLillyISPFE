@@ -60,7 +60,7 @@
           >
             {{ item.label }}
             <span class="ml-1 rounded-full bg-white/20 px-1.5">
-              {{ item.id === 'devices' && loadingDude && dudeDevices.length === 0 ? '...' : tabCount(item.id) }}
+              {{ ['devices', 'network-maps'].includes(item.id) && loadingDude && dudeDevices.length === 0 ? '...' : tabCount(item.id) }}
             </span>
           </button>
         </nav>
@@ -236,12 +236,12 @@
             </table>
           </div>
         </template>
-        <template v-else-if="tab === 'devices'">
+        <template v-else-if="tab === 'network-maps'">
           <div class="space-y-3">
-            <div class="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+            <div v-if="canConnect" class="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
               <div>
-                <h3 class="font-medium text-slate-900">Impor device dari Network Map</h3>
-                <p class="text-sm text-slate-600">Pilih CSV hasil ekspor The Dude. Nama dan IP dari map akan tampil di bawah tanpa membuat akun Hotspot.</p>
+                <h3 class="font-medium text-slate-900">Impor atau perbarui Network Map</h3>
+                <p class="text-sm text-slate-600">Nama perangkat disinkronkan otomatis dari The Dude. Impor CSV untuk menambah atau menyelaraskan isi map.</p>
               </div>
               <div class="flex flex-wrap items-end gap-3">
                 <label class="min-w-64 flex-1 text-sm">File CSV
@@ -256,7 +256,7 @@
                   </select>
                 </label>
                 <button type="button" class="rounded bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50" :disabled="!selectedDeviceCSV || !selectedDeviceMap || importingDeviceCSV || previewingDeviceCSV" @click="importDeviceCSV">
-                  {{ importingDeviceCSV ? 'Mengimpor...' : 'Impor map' }}
+                  {{ importingDeviceCSV ? 'Memproses...' : availableNetworkMaps.includes(selectedDeviceMap) ? 'Perbarui map' : 'Impor map' }}
                 </button>
               </div>
               <p v-if="previewingDeviceCSV" class="text-sm text-slate-500">Membaca Network Map dari CSV...</p>
@@ -266,13 +266,71 @@
               </p>
               <p v-if="deviceCSVError" class="rounded bg-rose-50 px-3 py-2 text-sm text-rose-700">{{ deviceCSVError }}</p>
             </div>
+            <p v-else class="rounded bg-amber-50 px-4 py-3 text-sm text-amber-800">Hanya Admin yang dapat mengimpor, memperbarui, atau menghapus Network Map.</p>
+            <p v-if="dudeDeviceError" class="rounded bg-rose-50 px-4 py-3 text-sm text-rose-700">{{ dudeDeviceError }}</p>
+            <div class="overflow-x-auto rounded border border-slate-200">
+              <table class="w-full min-w-[600px] text-left text-sm">
+                <thead class="bg-slate-50 text-slate-600">
+                  <tr>
+                    <th class="px-3 py-2 font-medium">Network Map</th>
+                    <th class="px-3 py-2 font-medium">Jumlah perangkat</th>
+                    <th class="px-3 py-2 font-medium">Manajemen</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="map in networkMapSummaries" :key="map.name" class="border-t">
+                    <td class="px-3 py-3 font-medium">{{ map.name }}</td>
+                    <td class="px-3 py-3">{{ map.deviceCount }}</td>
+                    <td class="px-3 py-3">
+                      <div class="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          class="rounded border border-slate-200 px-2.5 py-1.5 text-slate-700"
+                          @click="viewNetworkMap(map.name)"
+                        >
+                          Lihat perangkat
+                        </button>
+                        <template v-if="canConnect">
+                          <button
+                            type="button"
+                            class="rounded border border-blue-200 px-2.5 py-1.5 text-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            :disabled="!selectedDeviceCSV || selectedDeviceMap !== map.name || importingDeviceCSV || previewingDeviceCSV"
+                            @click="importDeviceCSV"
+                          >
+                            Perbarui
+                          </button>
+                          <button type="button"
+                            class="rounded border border-rose-200 px-2.5 py-1.5 text-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            :disabled="Boolean(deletingNetworkMap)"
+                            @click="deleteNetworkMap(map.name)"
+                          >
+                            {{ deletingNetworkMap === map.name ? 'Menghapus...' : 'Hapus map' }}
+                          </button>
+                        </template>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr v-if="!loadingDude && networkMapSummaries.length === 0">
+                    <td colspan="3" class="px-3 py-8 text-center text-slate-500">Belum ada Network Map yang diimpor.</td>
+                  </tr>
+                  <tr v-if="loadingDude && networkMapSummaries.length === 0">
+                    <td colspan="3" class="px-3 py-8 text-center text-slate-500">Memuat Network Maps...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </template>
+
+        <template v-else-if="tab === 'devices'">
+          <div class="space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <p class="max-w-3xl text-sm text-slate-600">
                 Daftar hanya menampilkan perangkat dari Network Map yang sudah diimpor. Tombol isolir aktif jika IP cocok dengan tepat satu MAC dan satu IP Binding.
                 Pemulihan mengembalikan tipe binding sebelumnya.
               </p>
               <p class="w-full text-xs text-slate-500">
-                Flag CSV adalah status saat ekspor. Jika flag menunjukkan DOWN, waktu yang ditampilkan adalah waktu pertama kali status itu diimpor/teramati CRM. Status selanjutnya diperbarui melalui ping router (sekitar 60 detik); status langsung dari The Dude memerlukan konfigurasi notifikasi webhook.
+                Nama asli perangkat disinkronkan dari The Dude sekitar setiap 60 detik. Status diperbarui melalui ping router; data map dan daftar anggota map tetap diselaraskan melalui impor CSV.
               </p>
               <label class="min-w-64 text-sm text-slate-700">
                 Filter Network Map
@@ -294,8 +352,8 @@
                   <option value="unknown">UNKNOWN</option>
                 </select>
               </label>
-              <button type="button" class="rounded border px-3 py-2 text-sm disabled:opacity-50" :disabled="loadingDude" @click="() => loadDudeDevices()">
-                {{ loadingDude ? 'Memuat perangkat...' : 'Muat ulang perangkat' }}
+              <button type="button" class="rounded border px-3 py-2 text-sm disabled:opacity-50" :disabled="loadingDude" @click="syncDudeDeviceNames">
+                {{ loadingDude ? 'Menyinkronkan...' : 'Sinkronkan nama dari The Dude' }}
               </button>
             </div>
             <p v-if="dudeDeviceError" class="rounded bg-rose-50 px-4 py-3 text-sm text-rose-700">{{ dudeDeviceError }}</p>
@@ -317,7 +375,11 @@
                   <tr v-for="(device, index) in visibleDudeDevices" :key="device['.id'] || `${device.name}-${device.address}-${index}`" class="border-t">
                     <td class="px-3 py-3">
                       <p class="font-medium">{{ device.name || device['.id'] || '(tanpa nama)' }}</p>
+                      <p v-if="device.display_name" class="text-xs text-slate-500">The Dude: {{ device.device_name }}</p>
                       <p v-if="device.comment" class="text-xs text-slate-500">{{ device.comment }}</p>
+                      <p v-if="device.user_name || device.user_address" class="mt-1 text-xs text-slate-500">
+                        {{ device.user_name || 'Belum ada nama pengguna' }}<span v-if="device.user_address"> · {{ device.user_address }}</span>
+                      </p>
                     </td>
                     <td class="px-3 py-3 font-mono">{{ deviceAddress(device) || '-' }}</td>
                     <td class="px-3 py-3">{{ device.map_name || '-' }}</td>
@@ -336,17 +398,27 @@
                       <span v-else class="text-xs text-amber-700">{{ deviceResolution(device)?.reason || 'Belum dipetakan' }}</span>
                     </td>
                     <td class="px-3 py-3">
-                      <button
-                        v-if="canManage"
-                        type="button"
-                        class="rounded border px-2.5 py-1.5 disabled:cursor-not-allowed disabled:opacity-50"
-                        :class="deviceResolution(device)?.binding_type === 'blocked' ? 'border-emerald-200 text-emerald-700' : 'border-rose-200 text-rose-700'"
-                        :disabled="!deviceResolution(device)?.can_manage || busyDeviceAddress === deviceAddress(device)"
-                        @click="toggleDeviceIsolation(device)"
-                      >
-                        {{ busyDeviceAddress === deviceAddress(device) ? 'Memproses...' : deviceResolution(device)?.binding_type === 'blocked' ? 'Pulihkan' : 'Isolir perangkat' }}
-                      </button>
-                      <span v-else class="text-xs text-slate-500">Hanya lihat</span>
+                      <div class="flex flex-wrap gap-2">
+                        <button
+                          v-if="canEditDudeDetails && device.id"
+                          type="button"
+                          class="rounded border border-blue-200 px-2.5 py-1.5 text-blue-700"
+                          @click="editDeviceDetails(device)"
+                        >
+                          Isi / ubah data
+                        </button>
+                        <button
+                          v-if="canManage"
+                          type="button"
+                          class="rounded border px-2.5 py-1.5 disabled:cursor-not-allowed disabled:opacity-50"
+                          :class="deviceResolution(device)?.binding_type === 'blocked' ? 'border-emerald-200 text-emerald-700' : 'border-rose-200 text-rose-700'"
+                          :disabled="!deviceResolution(device)?.can_manage || busyDeviceAddress === deviceAddress(device)"
+                          @click="toggleDeviceIsolation(device)"
+                        >
+                          {{ busyDeviceAddress === deviceAddress(device) ? 'Memproses...' : deviceResolution(device)?.binding_type === 'blocked' ? 'Pulihkan' : 'Isolir perangkat' }}
+                        </button>
+                        <span v-if="!canManage && !canEditDudeDetails" class="text-xs text-slate-500">Hanya lihat</span>
+                      </div>
                       <p v-if="deviceResolution(device)?.reason" class="mt-1 max-w-xs text-xs text-amber-700">{{ deviceResolution(device)?.reason }}</p>
                     </td>
                   </tr>
@@ -357,6 +429,45 @@
                   </tr>
                 </tbody>
               </table>
+            </div>
+            <div v-if="editingDevice" class="fixed inset-0 z-[1200] flex items-center justify-center bg-slate-900/50 p-4" @click.self="closeDeviceEditor">
+              <form class="w-full max-w-xl space-y-4 rounded-xl bg-white p-5 shadow-xl" @submit.prevent="saveDeviceDetails">
+                <div>
+                  <h3 class="text-lg font-semibold text-slate-900">Data perangkat: {{ editingDevice.display_name || editingDevice.device_name || editingDevice.name }}</h3>
+                  <p class="text-sm text-slate-500">{{ editingDevice.ip_address }} · {{ editingDevice.map_name }}</p>
+                  <p class="mt-1 text-xs text-slate-500">Nama asli mengikuti The Dude. Nama tampilan dan isian lain hanya berlaku di website.</p>
+                </div>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <label class="text-sm sm:col-span-2">Nama tampilan website (opsional)
+                    <input v-model.trim="deviceDetails.display_name" maxlength="255" placeholder="Kosongkan untuk memakai nama dari The Dude" class="mt-1 w-full rounded border px-3 py-2" />
+                  </label>
+                  <label class="text-sm">Nama pengguna / pemilik
+                    <input v-model.trim="deviceDetails.user_name" maxlength="255" class="mt-1 w-full rounded border px-3 py-2" />
+                  </label>
+                  <label class="text-sm">Nomor telepon
+                    <input v-model.trim="deviceDetails.user_phone" maxlength="100" class="mt-1 w-full rounded border px-3 py-2" />
+                  </label>
+                  <label class="text-sm sm:col-span-2">Alamat lokasi
+                    <textarea v-model.trim="deviceDetails.address" rows="2" class="mt-1 w-full rounded border px-3 py-2"></textarea>
+                  </label>
+                  <label class="text-sm sm:col-span-2">Catatan
+                    <textarea v-model.trim="deviceDetails.notes" rows="2" class="mt-1 w-full rounded border px-3 py-2"></textarea>
+                  </label>
+                  <label class="text-sm">Latitude
+                    <input v-model.trim="deviceDetails.latitude" type="text" inputmode="decimal" placeholder="-90 sampai 90" class="mt-1 w-full rounded border px-3 py-2" />
+                  </label>
+                  <label class="text-sm">Longitude
+                    <input v-model.trim="deviceDetails.longitude" type="text" inputmode="decimal" placeholder="-180 sampai 180" class="mt-1 w-full rounded border px-3 py-2" />
+                  </label>
+                </div>
+                <p v-if="deviceDetailsError" class="rounded bg-rose-50 px-3 py-2 text-sm text-rose-700">{{ deviceDetailsError }}</p>
+                <div class="flex justify-end gap-2">
+                  <button type="button" class="rounded border px-4 py-2 text-sm" :disabled="savingDeviceDetails" @click="closeDeviceEditor">Batal</button>
+                  <button type="submit" class="rounded bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50" :disabled="savingDeviceDetails">
+                    {{ savingDeviceDetails ? 'Menyimpan...' : 'Simpan data' }}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         </template>
@@ -445,11 +556,12 @@ import {
   dudeDeviceAdminApi,
   type DudeCSVPreview,
   type DudeDevice as ImportedDudeDevice,
+  type DudeRouterOSSyncStatus,
 } from '@/api/admin/dude-device'
 import { useNetworkSocket } from '@/composables/useNetworkSocket'
 import { useAuthStore } from '@/stores/auth'
 
-type Tab = 'users' | 'active' | 'profiles' | 'bindings' | 'devices' | 'down-history'
+type Tab = 'users' | 'active' | 'profiles' | 'bindings' | 'devices' | 'network-maps' | 'down-history'
 type HotspotUser = {
   id: string; name: string; profile: string; address: string; limit_uptime: string; comment: string; disabled: boolean
 }
@@ -486,6 +598,7 @@ const tabs: Array<{ id: Tab; label: string }> = [
   { id: 'profiles', label: 'Profil' },
   { id: 'bindings', label: 'IP Binding' },
   { id: 'devices', label: 'Perangkat The Dude' },
+  { id: 'network-maps', label: 'Network Maps' },
   { id: 'down-history', label: 'Riwayat Down' },
 ]
 const tab = ref<Tab>('users')
@@ -493,6 +606,7 @@ const connected = ref(false)
 const routerHost = ref('')
 const connecting = ref(false)
 const canConnect = computed(() => ['SUPERADMIN', 'ADMIN'].includes(String(authStore.user.role).toUpperCase()))
+const canEditDudeDetails = computed(() => ['SUPERADMIN', 'ADMIN', 'CUSTOMER_SERVICE'].includes(String(authStore.user.role).toUpperCase()))
 const connection = reactive({
   host: '103.148.18.248',
   port: 8783,
@@ -519,6 +633,7 @@ const busyDeviceAddress = ref('')
 const selectedDeviceCSV = ref<File | null>(null)
 const selectedDeviceMap = ref('')
 const selectedNetworkMap = ref(allNetworkMapsValue)
+const deletingNetworkMap = ref('')
 const selectedDeviceStatus = ref<DeviceStatusFilter>('all')
 const selectedDeviceStatusLabel = computed(() => ({
   all: 'semua status',
@@ -535,6 +650,10 @@ const selectedDeviceMapPreview = computed(() => deviceCSVPreview.value?.maps.fin
 const availableNetworkMaps = computed(() => [...new Set(
   dudeDevices.value.map((device) => device.map_name?.trim()).filter((mapName): mapName is string => Boolean(mapName)),
 )].sort((left, right) => left.localeCompare(right)))
+const networkMapSummaries = computed(() => availableNetworkMaps.value.map((name) => ({
+  name,
+  deviceCount: dudeDevices.value.filter((device) => device.map_name?.trim() === name).length,
+})))
 const allImportedMapDeviceCount = computed(() => dudeDevices.value.filter((device) => Boolean(device.map_name?.trim())).length)
 const filteredDudeDevices = computed(() => dudeDevicesByMap(selectedNetworkMap.value))
 const visibleDudeDevices = computed(() => filteredDudeDevices.value.filter((device) => {
@@ -562,6 +681,18 @@ const search = ref('')
 const message = ref('')
 const hasError = ref(false)
 const editingUser = ref<HotspotUser | null>(null)
+const editingDevice = ref<DudeDevice | null>(null)
+const savingDeviceDetails = ref(false)
+const deviceDetailsError = ref('')
+const deviceDetails = reactive({
+  display_name: '',
+  user_name: '',
+  user_phone: '',
+  address: '',
+  notes: '',
+  latitude: '',
+  longitude: '',
+})
 const newUser = reactive({ name: '', password: '', profile: '', comment: '' })
 const editForm = reactive({ password: '', profile: '', address: '', limit_uptime: '', comment: '' })
 const canManage = computed(() => ['SUPERADMIN', 'ADMIN', 'FINANCE'].includes(String(authStore.user.role).toUpperCase()))
@@ -572,6 +703,7 @@ function tabCount(id: Tab): number {
     case 'profiles': return profiles.value.length
     case 'bindings': return bindings.value.length
     case 'devices': return visibleDudeDevices.value.length
+    case 'network-maps': return availableNetworkMaps.value.length
     case 'down-history': return downHistoryDevices.value.length
   }
 }
@@ -690,7 +822,17 @@ async function selectTab(value: Tab) {
     }, 60_000)
     return
   }
+  if (value === 'network-maps') {
+    await loadDudeDevices(false)
+    return
+  }
   await refresh()
+}
+
+async function viewNetworkMap(mapName: string) {
+  selectedNetworkMap.value = mapName
+  selectedDeviceStatus.value = 'all'
+  await selectTab('devices')
 }
 
 function deviceAddress(device: DudeDevice): string {
@@ -754,6 +896,28 @@ function formatLastDown(value: string | null | undefined): string {
   return Number.isNaN(timestamp.getTime()) ? '-' : timestamp.toLocaleString()
 }
 
+function normalizeDeviceIPAddress(value: string): string {
+  return value.trim().split('/')[0]
+}
+
+async function loadLiveDudeNames(): Promise<Map<string, string>> {
+  const response = unwrapData<{ items: DudeDevice[] }>(
+    await routerApi.listDudeDevices(),
+    'perangkat live The Dude',
+  )
+  if (!Array.isArray(response.items)) {
+    throw new Error('Daftar perangkat live The Dude tidak valid.')
+  }
+
+  const namesByAddress = new Map<string, string>()
+  for (const device of response.items) {
+    const address = normalizeDeviceIPAddress(device.address || device.addresses || device['ip-address'] || device.host || '')
+    const name = device.name?.trim()
+    if (address && name) namesByAddress.set(address, name)
+  }
+  return namesByAddress
+}
+
 async function loadDudeDevices(resolveBindings = true) {
   if (!connected.value) return
   loadingDude.value = true
@@ -761,12 +925,26 @@ async function loadDudeDevices(resolveBindings = true) {
   deviceBindingsByAddress.value = new Map()
   try {
     const importedDevices = unwrapData<ImportedDudeDevice[]>(await dudeDeviceApi.getAll(), 'perangkat Network Map')
+    let liveNamesByAddress = new Map<string, string>()
+    try {
+      liveNamesByAddress = await loadLiveDudeNames()
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'Gagal membaca nama live dari The Dude.'
+      dudeDeviceError.value = `Nama The Dude terbaru tidak terbaca; menampilkan nama tersimpan. ${detail}`
+    }
     dudeDevices.value = importedDevices.map((device) => ({
       id: device.id,
-      device_name: device.device_name,
+      device_name: liveNamesByAddress.get(normalizeDeviceIPAddress(device.ip_address)) || device.device_name,
+      display_name: device.display_name || '',
+      user_name: device.user_name,
+      user_phone: device.user_phone,
+      user_address: device.address,
+      notes: device.notes,
+      latitude: device.latitude == null ? '' : String(device.latitude),
+      longitude: device.longitude == null ? '' : String(device.longitude),
       ip_address: device.ip_address,
       '.id': `import:${device.id}`,
-      name: device.device_name,
+      name: device.display_name || liveNamesByAddress.get(normalizeDeviceIPAddress(device.ip_address)) || device.device_name,
       address: device.ip_address,
       map_name: device.map_name,
       status: device.status,
@@ -809,25 +987,134 @@ async function loadDudeDevices(resolveBindings = true) {
   }
 }
 
+async function syncDudeDeviceNames() {
+  if (!connected.value) return
+  loadingDude.value = true
+  dudeDeviceError.value = ''
+  try {
+    const response = await dudeDeviceApi.startRouterOSSync()
+    const sync = unwrapData<DudeRouterOSSyncStatus>(response, 'hasil sinkronisasi The Dude')
+    await loadDudeDevices()
+    if (sync.last_error) {
+      dudeDeviceError.value = `Nama perangkat belum tersinkron: ${sync.last_error}`
+    } else if (sync.names_updated === 0) {
+      dudeDeviceError.value = 'Sinkronisasi berjalan, tetapi tidak ada nama/IP perangkat Network Map yang cocok untuk diperbarui.'
+    } else {
+      showMessage(`${sync.names_updated} nama perangkat berhasil disinkronkan dari The Dude.`)
+    }
+  } catch (error) {
+    dudeDeviceError.value = error instanceof Error ? error.message : 'Gagal menyinkronkan nama perangkat dari The Dude.'
+  } finally {
+    loadingDude.value = false
+  }
+}
+
 async function refreshDeviceStatuses() {
   if (!connected.value || !['devices', 'down-history'].includes(tab.value)) return
   try {
     const importedDevices = unwrapData<ImportedDudeDevice[]>(await dudeDeviceApi.getAll(), 'status perangkat')
+    let liveNamesByAddress = new Map<string, string>()
+    try {
+      liveNamesByAddress = await loadLiveDudeNames()
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'Gagal membaca nama live dari The Dude.'
+      dudeDeviceError.value = `Nama The Dude terbaru tidak terbaca; menampilkan nama tersimpan. ${detail}`
+    }
     const statusByAddress = new Map(importedDevices.map((device) => [device.ip_address, device]))
     dudeDevices.value = dudeDevices.value.map((device) => {
       const imported = statusByAddress.get(deviceAddress(device))
       return imported
         ? {
             ...device,
+            device_name: liveNamesByAddress.get(normalizeDeviceIPAddress(imported.ip_address)) || imported.device_name,
+            display_name: imported.display_name || '',
+            name: imported.display_name || liveNamesByAddress.get(normalizeDeviceIPAddress(imported.ip_address)) || imported.device_name,
             status: imported.status,
             last_seen: imported.last_seen,
             last_down_at: imported.last_down_at || undefined,
             map_name: imported.map_name,
+            user_name: imported.user_name,
+            user_phone: imported.user_phone,
+            user_address: imported.address,
+            notes: imported.notes,
+            latitude: imported.latitude == null ? '' : String(imported.latitude),
+            longitude: imported.longitude == null ? '' : String(imported.longitude),
           }
         : device
     })
   } catch (error) {
     dudeDeviceError.value = error instanceof Error ? `Gagal memperbarui status: ${error.message}` : 'Gagal memperbarui status perangkat.'
+  }
+}
+
+function editDeviceDetails(device: DudeDevice) {
+  if (!device.id) return
+  editingDevice.value = device
+  deviceDetails.display_name = device.display_name || ''
+  deviceDetails.user_name = device.user_name || ''
+  deviceDetails.user_phone = device.user_phone || ''
+  deviceDetails.address = device.user_address || ''
+  deviceDetails.notes = device.notes || ''
+  deviceDetails.latitude = device.latitude || ''
+  deviceDetails.longitude = device.longitude || ''
+  deviceDetailsError.value = ''
+}
+
+function closeDeviceEditor() {
+  if (savingDeviceDetails.value) return
+  editingDevice.value = null
+  deviceDetailsError.value = ''
+}
+
+async function saveDeviceDetails() {
+  const device = editingDevice.value
+  if (!device?.id) return
+  const latitudeText = deviceDetails.latitude.trim()
+  const longitudeText = deviceDetails.longitude.trim()
+  if (Boolean(latitudeText) !== Boolean(longitudeText)) {
+    deviceDetailsError.value = 'Latitude dan longitude harus diisi bersama-sama.'
+    return
+  }
+  const latitude = latitudeText ? Number(latitudeText) : null
+  const longitude = longitudeText ? Number(longitudeText) : null
+  if ((latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) ||
+    (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180))) {
+    deviceDetailsError.value = 'Latitude harus antara -90 dan 90, dan longitude antara -180 dan 180.'
+    return
+  }
+
+  savingDeviceDetails.value = true
+  deviceDetailsError.value = ''
+  try {
+    const response = await dudeDeviceApi.updateDetails(device.id, {
+      display_name: deviceDetails.display_name,
+      user_name: deviceDetails.user_name,
+      user_phone: deviceDetails.user_phone,
+      address: deviceDetails.address,
+      notes: deviceDetails.notes,
+      latitude,
+      longitude,
+    })
+    const updated = unwrapData<ImportedDudeDevice>(response, 'data tambahan perangkat')
+    dudeDevices.value = dudeDevices.value.map((item) => item.id === updated.id
+      ? {
+          ...item,
+          display_name: updated.display_name || '',
+          name: updated.display_name || updated.device_name,
+          user_name: updated.user_name || '',
+          user_phone: updated.user_phone || '',
+          user_address: updated.address || '',
+          notes: updated.notes || '',
+          latitude: updated.latitude == null ? '' : String(updated.latitude),
+          longitude: updated.longitude == null ? '' : String(updated.longitude),
+        }
+      : item)
+    editingDevice.value = null
+    showMessage(`Data tambahan perangkat ${updated.device_name} berhasil disimpan.`)
+  } catch (error) {
+    deviceDetailsError.value = error instanceof Error ? error.message : 'Gagal menyimpan data tambahan perangkat.'
+  } finally {
+    savingDeviceDetails.value = false
   }
 }
 
@@ -863,7 +1150,7 @@ async function importDeviceCSV() {
       'hasil impor',
     )
     selectedNetworkMap.value = result.map_name
-    await loadDudeDevices()
+    await loadDudeDevices(tab.value === 'devices')
     showMessage(
       `${result.total} IP dari map ${result.map_name} diimpor (${result.created} baru, ${result.updated} diperbarui, ${result.skipped} alamat dilewati).`,
     )
@@ -871,6 +1158,26 @@ async function importDeviceCSV() {
     deviceCSVError.value = error instanceof Error ? error.message : 'Gagal mengimpor CSV.'
   } finally {
     importingDeviceCSV.value = false
+  }
+}
+
+async function deleteNetworkMap(mapName: string) {
+  if (!canConnect.value || deletingNetworkMap.value) return
+  const map = networkMapSummaries.value.find((item) => item.name === mapName)
+  const deviceCount = map?.deviceCount ?? 0
+  if (!window.confirm(`Hapus Network Map "${mapName}" beserta ${deviceCount} perangkat dan data rinci terkait?`)) return
+
+  deletingNetworkMap.value = mapName
+  try {
+    const response = await dudeDeviceApi.deleteMap(mapName)
+    const result = unwrapData<{ map_name: string; deleted: number }>(response, 'penghapusan Network Map')
+    if (selectedNetworkMap.value === mapName) selectedNetworkMap.value = allNetworkMapsValue
+    await loadDudeDevices(false)
+    showMessage(`Network Map ${result.map_name} dihapus bersama ${result.deleted} perangkat.`)
+  } catch (error) {
+    showMessage(error instanceof Error ? error.message : 'Gagal menghapus Network Map.', true)
+  } finally {
+    deletingNetworkMap.value = ''
   }
 }
 

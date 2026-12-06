@@ -1,5 +1,13 @@
 import type { CreateCompanyRequest } from "@/types/requests/company";
 
+const createHttpError = async (response: Response, fallback: string) => {
+  const errorData = await response.json().catch(() => ({} as Record<string, any>));
+  const err: any = new Error(errorData?.message || fallback);
+  err.status = response.status;
+  err.statusCode = response.status;
+  return err;
+};
+
 export const dashboardAdminApi = () => {
   const api = useApiHost();
   return {
@@ -12,8 +20,7 @@ export const dashboardAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to get total income');
       }
       return response.json();
     },
@@ -26,8 +33,7 @@ export const dashboardAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to get total expenses');
       }
       return response.json();
     },
@@ -40,8 +46,7 @@ export const dashboardAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to get total net worth');
       }
       return response.json();
     },
@@ -54,8 +59,7 @@ export const dashboardAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to get total sales');
       }
       return response.json();
     },
@@ -69,8 +73,7 @@ export const dashboardAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to get customer card');
       }
       return response.json();
     },
@@ -83,8 +86,7 @@ export const dashboardAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to get popular packet card');
       }
       return response.json();
     },
@@ -97,8 +99,7 @@ export const dashboardAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to get popular area card');
       }
       return response.json();
     },
@@ -111,8 +112,7 @@ export const dashboardAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to get report cash card');
       }
       return response.json();
     },
@@ -140,8 +140,7 @@ export const dashboardAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to get dashboard stats');
+        throw await createHttpError(response, 'Failed to get dashboard stats');
       }
       return response.json();
     },
@@ -155,8 +154,7 @@ export const dashboardAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to get recent invoices');
+        throw await createHttpError(response, 'Failed to get recent invoices');
       }
       return response.json();
     },
@@ -170,8 +168,7 @@ export const dashboardAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to get recent transactions');
+        throw await createHttpError(response, 'Failed to get recent transactions');
       }
       return response.json();
     },
@@ -186,8 +183,7 @@ export const dashboardAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to get customer growth');
+        throw await createHttpError(response, 'Failed to get customer growth');
       }
       return response.json();
     },
@@ -202,8 +198,7 @@ export const dashboardAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to get revenue chart');
+        throw await createHttpError(response, 'Failed to get revenue chart');
       }
       return response.json();
     },
@@ -218,8 +213,7 @@ export const dashboardAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to get expenses chart');
+        throw await createHttpError(response, 'Failed to get expenses chart');
       }
       return response.json();
     },
@@ -234,8 +228,7 @@ export const dashboardAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to get unpaid customers chart');
+        throw await createHttpError(response, 'Failed to get unpaid customers chart');
       }
       return response.json();
     },
@@ -249,8 +242,7 @@ export const dashboardAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to get unpaid customers list');
+        throw await createHttpError(response, 'Failed to get unpaid customers list');
       }
       return response.json();
     },

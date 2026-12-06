@@ -47,7 +47,9 @@ export default defineNuxtPlugin((nuxtApp) => {
       console.warn('[auth] stale customer token detected, redirecting to', target)
 
       const { useNotificationStore } = await import('@/stores/notification')
-      useNotificationStore().error(
+      const notificationStore = useNotificationStore()
+      notificationStore.clearAll()
+      notificationStore.error(
         'Sesi tidak sesuai',
         target === '/customer/login'
           ? 'Sesi pelanggan tidak valid untuk data ini. Silakan login ulang.'

@@ -1,6 +1,7 @@
 export interface DudeDevice {
   id: string
   device_name: string
+  display_name?: string
   ip_address: string
   map_name?: string
   status: string
@@ -15,6 +16,7 @@ export interface DudeDevice {
 }
 
 export interface DudeDeviceDetails {
+  display_name?: string
   user_name: string
   user_phone: string
   address: string
@@ -53,6 +55,7 @@ export interface DudeRouterOSSyncStatus {
   up: number
   down: number
   failed: number
+  names_updated: number
   last_started_at?: string
   last_finished_at?: string
   last_error?: string
@@ -125,6 +128,15 @@ export const dudeDeviceAdminApi = () => {
         body
       })
       return readResponse(response, 'Failed to import The Dude CSV')
+    },
+
+    deleteMap: async (mapName: string) => {
+      const query = new URLSearchParams({ name: mapName })
+      const response = await fetch(`${api}/api/admin/dude-devices/maps?${query}`, {
+        method: 'DELETE',
+        headers: headers(true)
+      })
+      return readResponse(response, 'Failed to delete Network Map')
     },
 
     startRouterOSSync: async () => {

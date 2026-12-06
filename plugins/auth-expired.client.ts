@@ -42,13 +42,15 @@ export default defineNuxtPlugin((nuxtApp) => {
         lastHandledAt = now
 
         let userType = ''
+        let wasLoggedIn = false
         
         try {
             const { useAuthStore } = await import('@/stores/auth')
             const auth = useAuthStore()
             
-            // Store user type before logout
+            // Store user type and login state before logout
             userType = auth.userType || ''
+            wasLoggedIn = auth.isLoggedIn
             
             // Only logout if user was actually logged in
             if (auth.isLoggedIn) {
@@ -59,37 +61,38 @@ export default defineNuxtPlugin((nuxtApp) => {
             console.error('Error during logout:', error)
         }
         
+        const isAuthPage = process.client && (
+            location.pathname.startsWith('/login') ||
+            location.pathname.startsWith('/employee') ||
+            location.pathname.startsWith('/customer/login')
+        )
+        const isPublicPage = process.client && (
+            isAuthPage ||
+            location.pathname === '/' ||
+            location.pathname === '/landing' ||
+            location.pathname.startsWith('/invoice')
+        )
+
         try {
-            // Only show notification if:
-            // 1. Not already on login page
-            // 2. Not shown before
-            // 3. User had a valid token (was actually logged in)
-            // 4. Not during initial load period
-            if (process.client && 
-                !location.pathname.startsWith('/login') && 
-                !location.pathname.startsWith('/employee') &&
-                !hasShownNotification && 
-                hasValidToken && 
-                !isInitialLoad) {
-                
+            if (process.client) {
                 const { useNotificationStore } = await import('@/stores/notification')
                 const notification = useNotificationStore()
-                notification.error('Token Expired', 'Your session has expired. Please sign in again.', 4000)
-                hasShownNotification = true // Mark as shown to prevent duplicates
-                console.log('Token expired notification shown')
+                // Clear any queued request errors before showing session-expired notice
+                notification.clearAll()
+
+                if (!isPublicPage && !hasShownNotification && (hasValidToken || wasLoggedIn)) {
+                    notification.error('Sesi Berakhir', 'Sesi Anda telah berakhir. Silakan login kembali.', 4000)
+                    hasShownNotification = true // Mark as shown to prevent duplicates
+                    console.log('Token expired notification shown')
+                }
             }
         } catch (error) {
             console.error('Error showing notification:', error)
         }
         
         try {
-            // Only redirect to login if user was actually logged in and not during initial load
-            if (process.client && 
-                !location.pathname.startsWith('/login') && 
-                !location.pathname.startsWith('/employee') &&
-                hasValidToken && 
-                !isInitialLoad) {
-                
+            // Redirect away from protected routes whenever an active session expires
+            if (process.client && !isPublicPage && (hasValidToken || wasLoggedIn)) {
                 // Redirect based on user type; customers go back to the portal login
                 const redirectPath = location.pathname.startsWith('/customer')
                     ? '/customer/login'

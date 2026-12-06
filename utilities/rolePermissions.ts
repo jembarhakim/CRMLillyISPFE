@@ -23,6 +23,7 @@ export const ROLES = {
   NOC: 'NOC',
   TECHNICIAN: 'TECHNICIAN',
   FINANCE: 'FINANCE',
+  MANAJEMEN: 'MANAJEMEN',
   SIDEKEEPER: 'SIDEKEEPER'
 } as const
 
@@ -33,15 +34,22 @@ export const ROLE_MAPPING: Record<string, string> = {
   'CUSTOMER SERVICE': 'CUSTOMER_SERVICE',
   'CUSTOMER_SERVICE': 'CUSTOMER_SERVICE',
   'SUPERADMIN': 'SUPERADMIN', // SUPERADMIN is the only admin role
+  'ADMIN': 'SUPERADMIN',
   'NOC': 'NOC',
   'TECHNICIAN': 'TECHNICIAN',
+  'TEKNISI': 'TECHNICIAN',
   'FINANCE': 'FINANCE',
+  'KEUANGAN': 'FINANCE',
+  'MANAJEMEN': 'MANAJEMEN',
+  'MANAGEMENT': 'MANAJEMEN',
+  'MANAGER': 'MANAJEMEN',
   'SIDEKEEPER': 'SIDEKEEPER'
 }
 
 // Function to normalize role names
 export function normalizeRole(role: string): string {
-  return ROLE_MAPPING[role] || role
+  const key = (role || '').trim().toUpperCase()
+  return ROLE_MAPPING[key] || ROLE_MAPPING[role] || role
 }
 
 // Role configurations
@@ -71,9 +79,7 @@ export const ROLE_CONFIGS: Record<string, RoleConfig> = {
       'company:view',
       'company:manage',
       'invoice:view',
-      'invoice:manage',
       'transaction:view',
-      'transaction:manage',
       'tickets:view',
       'tickets:manage',
       'tickets:create',
@@ -89,6 +95,7 @@ export const ROLE_CONFIGS: Record<string, RoleConfig> = {
       'report:view',
       'tickets:view',
       'tickets:manage',
+      'mikrotik:manage',
     ]
   },
   [ROLES.TECHNICIAN]: {
@@ -105,12 +112,32 @@ export const ROLE_CONFIGS: Record<string, RoleConfig> = {
   [ROLES.FINANCE]: {
     name: ROLES.FINANCE,
     displayName: 'Finance',
-    description: 'Financial management and reporting',
+    description: 'Financial management, invoice approval, and cash reporting',
     permissions: [
       'dashboard:view',
+      'customer:view',
       'report:view',
+      'invoice:view',
       'invoice:manage',
-      'transaction:manage'
+      'transaction:view',
+      'transaction:manage',
+      'account:manage',
+      'audit_log:view',
+    ]
+  },
+  [ROLES.MANAJEMEN]: {
+    name: ROLES.MANAJEMEN,
+    displayName: 'Manajemen',
+    description: 'Executive monitoring, financial oversight, and audit log review',
+    permissions: [
+      'dashboard:view',
+      'customer:view',
+      'report:view',
+      'invoice:view',
+      'transaction:view',
+      'tickets:view',
+      'b2b:view',
+      'audit_log:view',
     ]
   }
 }
@@ -128,7 +155,7 @@ export const MAIN_MENU: MenuItem[] = [
     label: 'Proyek B2B',
     icon: 'heroicons:briefcase',
     link: '/dashboard/b2b-project',
-    roles: [ROLES.SUPERADMIN, ROLES.CUSTOMER_SERVICE, ROLES.FINANCE],
+    roles: [ROLES.SUPERADMIN, ROLES.CUSTOMER_SERVICE, ROLES.FINANCE, ROLES.MANAJEMEN],
     description: 'Proyek borongan B2B, penawaran, termin, dan BAST'
   },
   {
@@ -170,7 +197,7 @@ export const MAIN_MENU: MenuItem[] = [
     label: 'MikroTik',
     icon: 'heroicons:server-stack',
     link: '/dashboard/mikrotik',
-    roles: [ROLES.SUPERADMIN, ROLES.CUSTOMER_SERVICE],
+    roles: [ROLES.SUPERADMIN, ROLES.NOC, ROLES.CUSTOMER_SERVICE],
     description: 'RouterOS user management'
   },
   {
@@ -230,6 +257,13 @@ export const MAIN_MENU: MenuItem[] = [
     description: 'Support ticket management'
   },
   {
+    label: 'Audit Log',
+    icon: 'heroicons:clipboard-document-list',
+    link: '/dashboard/audit-logs',
+    roles: [ROLES.SUPERADMIN, ROLES.MANAJEMEN, ROLES.FINANCE],
+    description: 'Riwayat append-only perubahan data sistem'
+  },
+  {
     label: 'User Management',
     icon: 'heroicons:users',
     link: '/dashboard/user-management',
@@ -279,13 +313,23 @@ export function getMenuForRole(userRole: string): MenuItem[] {
 }
 
 export function getMenuForFeaturePermissions(featurePermissions: Record<string, number>, userRole?: string): MenuItem[] {
-  const menu = MAIN_MENU.filter(item =>
-    canAccessMenuByFeature(featurePermissions, item) &&
-    (!item.roles || item.roles.length === 0 || (userRole ? item.roles.includes(normalizeRole(userRole)) : false))
-  )
+  const normalizedRole = userRole ? normalizeRole(userRole) : ''
+  const menu = MAIN_MENU.filter(item => {
+    const roleAllowed = !item.roles || item.roles.length === 0 || (normalizedRole !== '' && item.roles.includes(normalizedRole))
+    if (!item.feature) {
+      return roleAllowed
+    }
+    if (normalizedRole === ROLES.SUPERADMIN) {
+      return roleAllowed
+    }
+    if (normalizedRole === ROLES.MANAJEMEN && ['dashboard', 'customer', 'report', 'invoice', 'transaction'].includes(item.feature)) {
+      return roleAllowed
+    }
+    return canAccessMenuByFeature(featurePermissions, item) && roleAllowed
+  })
   const newsItem = MAIN_MENU.find(item => item.feature === 'news')
 
-  if (featurePermissions.news === undefined && newsItem) {
+  if (featurePermissions.news === undefined && newsItem && normalizedRole !== ROLES.MANAJEMEN) {
     menu.push(newsItem)
   }
 

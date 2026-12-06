@@ -1,5 +1,12 @@
 import type { CreateInvoiceRequest, UpdateStatusInvoiceRequest } from "@/types/requests/invoice";
 
+const createHttpError = async (response: Response, fallback: string) => {
+  const errorData = await response.json().catch(() => ({} as Record<string, any>));
+  const err: any = new Error(errorData?.message || fallback);
+  err.status = response.status;
+  err.statusCode = response.status;
+  return err;
+};
 
 export const invoiceAdminApi = () => {
   const api = useApiHost();
@@ -13,8 +20,7 @@ export const invoiceAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to load invoice');
       }
       return response.json();
     },
@@ -28,8 +34,7 @@ export const invoiceAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to load invoice');
       }
       return response.json();
     },
@@ -46,8 +51,7 @@ export const invoiceAdminApi = () => {
         body: JSON.stringify(data),
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to load invoice');
       }
       return response.json();
     },
@@ -65,8 +69,7 @@ export const invoiceAdminApi = () => {
         body: JSON.stringify(data),
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to load invoice');
       }
       return response.json();
     },
@@ -80,8 +83,7 @@ export const invoiceAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to load invoice');
       }
       return response.json();
     },
@@ -99,8 +101,7 @@ export const invoiceAdminApi = () => {
         body: JSON.stringify(data),
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to load invoice');
       }
       return response.json();
     },
@@ -115,8 +116,7 @@ export const invoiceAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to get router jobs');
+        throw await createHttpError(response, 'Failed to get router jobs');
       }
       return response.json();
     },
@@ -130,8 +130,7 @@ export const invoiceAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to retry router jobs');
+        throw await createHttpError(response, 'Failed to retry router jobs');
       }
       return response.json();
     },
@@ -150,8 +149,7 @@ export const invoiceAdminApi = () => {
         body: JSON.stringify({ amount, reason }),
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Login failed');
+        throw await createHttpError(response, 'Failed to load invoice');
       }
       return response.json();
     },
@@ -173,7 +171,10 @@ export const invoiceAdminApi = () => {
           // If response is not JSON (e.g., HTML error page), use status text
           errorMessage = `Server error: ${response.status} ${response.statusText}`;
         }
-        throw new Error(errorMessage);
+        const err: any = new Error(errorMessage);
+        err.status = response.status;
+        err.statusCode = response.status;
+        throw err;
       }
       return response.json();
     },
@@ -187,8 +188,7 @@ export const invoiceAdminApi = () => {
         },
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Print failed');
+        throw await createHttpError(response, 'Print failed');
       }
       return response.json();
     },

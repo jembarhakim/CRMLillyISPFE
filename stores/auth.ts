@@ -1,5 +1,30 @@
 import { defineStore } from 'pinia'
 
+function isJwtValid(token: string | null | undefined): boolean {
+  if (!token || typeof token !== 'string') return false
+  if (token === '' || token === 'null' || token === 'undefined') return false
+
+  const parts = token.split('.')
+  if (parts.length !== 3 || !parts.every(Boolean)) return false
+
+  try {
+    const base64Url = parts[1]
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
+    const json = typeof atob === 'function'
+      ? atob(padded)
+      : Buffer.from(padded, 'base64').toString('utf8')
+    const payload = JSON.parse(json)
+    if (!payload || typeof payload !== 'object') return false
+    if (typeof payload.exp === 'number' && Date.now() >= payload.exp * 1000) {
+      return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
 export const useAuthStore = defineStore('auth', {
   state: () => {
     // Create user object with proper prototype chain
@@ -32,12 +57,8 @@ export const useAuthStore = defineStore('auth', {
       }
       
       const validToken = stateToken || cookieToken
-      
-      return !!validToken && 
-             validToken !== '' && 
-             validToken !== 'null' && 
-             validToken !== 'undefined' &&
-             validToken.length > 10
+
+      return isJwtValid(validToken)
     },
     getToken: (state) => {
       // Always get the most current token from cookie if available
@@ -99,6 +120,14 @@ export const useAuthStore = defineStore('auth', {
         })
         
         const tokenValue = tokenCookie.value || ''
+
+        // Wipe stale, expired, or malformed tokens before keeping them in state
+        if (tokenValue !== '' && !isJwtValid(tokenValue)) {
+          this.logout()
+          this.isInitialized = true
+          return
+        }
+
         const roleValue = roleCookie.value || ''
         const nameValue = nameCookie.value || ''
         const emailValue = emailCookie.value || ''
