@@ -713,22 +713,37 @@ class="bg-white border border-gray-200 rounded-lg p-6"
             <div class="bg-white border border-gray-200 rounded-lg p-6">
               <h3 class="text-lg font-semibold text-gray-900 mb-4">Kendali Koneksi</h3>
               <div class="space-y-4">
-                <div class="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                  <div>
-                    <h4 class="text-sm font-medium text-gray-900">Isolasi Pelanggan</h4>
-                    <p class="text-sm text-gray-600">Kendalikan akses hotspot pelanggan untuk penegakan pembayaran</p>
+                <div class="p-4 bg-gray-50 rounded-lg space-y-3">
+                  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div>
+                      <h4 class="text-sm font-medium text-gray-900">Isolasi Pelanggan</h4>
+                      <p class="text-sm text-gray-600">Kendalikan akses hotspot pelanggan (hanya SUPERADMIN, FINANCE, atau NOC)</p>
+                    </div>
+                    <div v-if="canControlIsolation" class="flex space-x-2">
+                      <UButton v-if="getCustomerMacAddresses().length > 0" :loading="isConnecting"
+                        :disabled="isConnecting" @click="isolateCustomer" color="red" variant="outline" size="sm">
+                        <LucideIcon name="lock" class="w-4 h-4 mr-1" />
+                        Isolasi Pelanggan
+                      </UButton>
+                      <UButton v-if="getCustomerMacAddresses().length > 0" :loading="isConnecting"
+                        :disabled="isConnecting" @click="restoreCustomer" color="green" variant="outline" size="sm">
+                        <LucideIcon name="unlock" class="w-4 h-4 mr-1" />
+                        Pulihkan Akses
+                      </UButton>
+                    </div>
+                    <span v-else class="text-xs text-gray-500">Hanya lihat (perlu akses Admin / Finance / NOC)</span>
                   </div>
-                  <div class="flex space-x-2">
-                    <UButton v-if="getCustomerMacAddresses().length > 0" :loading="isConnecting"
-                      :disabled="isConnecting" @click="isolateCustomer" color="red" variant="outline" size="sm">
-                      <LucideIcon name="lock" class="w-4 h-4 mr-1" />
-                      Isolasi Pelanggan
-                    </UButton>
-                    <UButton v-if="getCustomerMacAddresses().length > 0" :loading="isConnecting"
-                      :disabled="isConnecting" @click="restoreCustomer" color="green" variant="outline" size="sm">
-                      <LucideIcon name="unlock" class="w-4 h-4 mr-1" />
-                      Pulihkan Akses
-                    </UButton>
+
+                  <div v-if="canControlIsolation && getCustomerMacAddresses().length > 0">
+                    <label class="block text-xs font-medium text-gray-700 mb-1">
+                      Alasan Isolir / Buka Isolir <span class="text-red-500">*</span>
+                    </label>
+                    <input
+                      v-model.trim="isolationReason"
+                      type="text"
+                      placeholder="Contoh: Tunggakan 2 bulan / Komplain pelanggan sudah melunasi"
+                      class="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
                   </div>
                 </div>
 
@@ -759,6 +774,56 @@ class="bg-white border border-gray-200 rounded-lg p-6"
                       <p class="text-sm text-yellow-700">Perangkat jaringan pelanggan harus memiliki alamat MAC agar
                         kendali koneksi dapat digunakan</p>
                     </div>
+                  </div>
+                </div>
+
+                <!-- Riwayat Isolir Manual -->
+                <div class="pt-3 border-t border-gray-200">
+                  <div class="flex items-center justify-between mb-2">
+                    <h4 class="text-sm font-semibold text-gray-900">Riwayat Isolir Manual</h4>
+                    <button
+                      type="button"
+                      class="text-xs text-blue-600 hover:underline"
+                      @click="fetchIsolationLogs"
+                    >
+                      Muat ulang
+                    </button>
+                  </div>
+                  <div v-if="isolationLogs.length === 0" class="text-xs text-gray-500 py-2">
+                    Belum ada riwayat aksi isolir atau pemulihan manual.
+                  </div>
+                  <div v-else class="overflow-x-auto border rounded-md">
+                    <table class="min-w-full text-xs text-left">
+                      <thead class="bg-gray-50 text-gray-600">
+                        <tr>
+                          <th class="px-3 py-2 font-medium">Waktu</th>
+                          <th class="px-3 py-2 font-medium">Aksi</th>
+                          <th class="px-3 py-2 font-medium">Alasan</th>
+                          <th class="px-3 py-2 font-medium">MAC</th>
+                          <th class="px-3 py-2 font-medium">Hasil</th>
+                          <th class="px-3 py-2 font-medium">Petugas</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-gray-200">
+                        <tr v-for="log in isolationLogs" :key="log.id">
+                          <td class="px-3 py-2 whitespace-nowrap text-gray-500">
+                            {{ log.created_at ? new Date(log.created_at).toLocaleString('id-ID') : '-' }}
+                          </td>
+                          <td class="px-3 py-2">
+                            <span
+                              class="px-2 py-0.5 rounded-full font-medium"
+                              :class="log.action === 'isolate' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'"
+                            >
+                              {{ log.action === 'isolate' ? 'Isolir' : 'Buka Isolir' }}
+                            </span>
+                          </td>
+                          <td class="px-3 py-2 text-gray-800">{{ log.reason }}</td>
+                          <td class="px-3 py-2 font-mono text-gray-600">{{ log.mac_addresses }}</td>
+                          <td class="px-3 py-2 text-gray-600">{{ log.result }}</td>
+                          <td class="px-3 py-2 text-gray-700">{{ log.user?.name || log.performed_by }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               </div>
@@ -1148,13 +1213,18 @@ class="bg-white border border-gray-200 rounded-lg p-6"
 <script setup lang="ts">
 import { ref, watch, onMounted, computed } from 'vue'
 import { customerAdminApi } from '@/api/admin/customer'
-import { mikrotikAdminApi } from '@/api/admin/mikrotik'
 import { formatIDR } from '@/helper/currency'
 import LoadingComponent from '@/components/LoadingComponent.vue'
 import LucideIcon from '@/components/LucideIcon.vue'
 import { useCustomToast } from '@/composables/useCustomToast'
 import { useApiHost } from '@/composables/useApiHost'
+import { useRolePermissions } from '@/composables/useRolePermissions'
 import { useCookie } from '#app'
+
+const { isAdmin, isFinance, isNOC } = useRolePermissions()
+const canControlIsolation = computed(() => isAdmin.value || isFinance.value || isNOC.value)
+const isolationReason = ref('')
+const isolationLogs = ref<any[]>([])
 
 const props = defineProps<Props>()
 const emit = defineEmits(['close'])
@@ -1991,7 +2061,24 @@ const getNetworkDevicesWithMac = () => {
 }
 
 // Connection control functions
+const fetchIsolationLogs = async () => {
+  try {
+    const res = await customerAdminApi().getCustomerIsolationLogs(props.customerId)
+    isolationLogs.value = res?.data || []
+  } catch (error) {
+    console.warn('Failed to fetch isolation logs:', error)
+  }
+}
+
 const isolateCustomer = async () => {
+  if (!canControlIsolation.value) {
+    useCustomToast().add({
+      title: 'Akses ditolak',
+      description: 'Hanya Superadmin, Finance, atau NOC yang dapat melakukan isolir manual',
+      color: 'red'
+    })
+    return
+  }
   const macAddresses = getCustomerMacAddresses()
   if (macAddresses.length === 0) {
     useCustomToast().add({
@@ -2001,28 +2088,32 @@ const isolateCustomer = async () => {
     })
     return
   }
+  if (isolationReason.value.trim().length < 3) {
+    useCustomToast().add({
+      title: 'Alasan Wajib Diisi',
+      description: 'Isi alasan isolir minimal 3 karakter sebelum melanjutkan',
+      color: 'red'
+    })
+    return
+  }
 
   try {
     isConnecting.value = true
-
-    // Apply isolation to all MAC addresses
-    const promises = macAddresses.map((macAddress: string) =>
-      mikrotikAdminApi().setHotspotIPBindingType(macAddress, 'regular')
-    )
-
-    await Promise.all(promises)
+    await customerAdminApi().executeCustomerIsolation(props.customerId, {
+      action: 'isolate',
+      reason: isolationReason.value.trim()
+    })
 
     useCustomToast().add({
       title: 'Berhasil',
       description: `Pelanggan berhasil diisolasi - akses hotspot dibatasi untuk ${macAddresses.length} perangkat`,
       color: 'green'
     })
-
-    // Refresh customer data to reflect changes
-    await fetchCustomerDetail()
-
+    isolationReason.value = ''
+    await Promise.all([fetchCustomerDetail(), fetchIsolationLogs()])
   } catch (error: any) {
     console.error('Failed to isolate customer:', error)
+    await fetchIsolationLogs()
     useCustomToast().add({
       title: 'Gagal',
       description: error.message || 'Gagal mengisolasi pelanggan',
@@ -2034,6 +2125,14 @@ const isolateCustomer = async () => {
 }
 
 const restoreCustomer = async () => {
+  if (!canControlIsolation.value) {
+    useCustomToast().add({
+      title: 'Akses ditolak',
+      description: 'Hanya Superadmin, Finance, atau NOC yang dapat membuka isolir manual',
+      color: 'red'
+    })
+    return
+  }
   const macAddresses = getCustomerMacAddresses()
   if (macAddresses.length === 0) {
     useCustomToast().add({
@@ -2043,28 +2142,32 @@ const restoreCustomer = async () => {
     })
     return
   }
+  if (isolationReason.value.trim().length < 3) {
+    useCustomToast().add({
+      title: 'Alasan Wajib Diisi',
+      description: 'Isi alasan pemulihan layanan minimal 3 karakter sebelum melanjutkan',
+      color: 'red'
+    })
+    return
+  }
 
   try {
     isConnecting.value = true
-
-    // Restore access for all MAC addresses
-    const promises = macAddresses.map((macAddress: string) =>
-      mikrotikAdminApi().setHotspotIPBindingType(macAddress, 'bypassed')
-    )
-
-    await Promise.all(promises)
+    await customerAdminApi().executeCustomerIsolation(props.customerId, {
+      action: 'restore',
+      reason: isolationReason.value.trim()
+    })
 
     useCustomToast().add({
       title: 'Berhasil',
       description: `Akses pelanggan berhasil dipulihkan - akses hotspot diaktifkan untuk ${macAddresses.length} perangkat`,
       color: 'green'
     })
-
-    // Refresh customer data to reflect changes
-    await fetchCustomerDetail()
-
+    isolationReason.value = ''
+    await Promise.all([fetchCustomerDetail(), fetchIsolationLogs()])
   } catch (error: any) {
     console.error('Failed to restore customer:', error)
+    await fetchIsolationLogs()
     useCustomToast().add({
       title: 'Gagal',
       description: error.message || 'Gagal memulihkan akses pelanggan',
@@ -2261,8 +2364,8 @@ onMounted(async () => {
     loadInternetPackages(),
     loadSalesRepresentatives()
   ])
-  // Fetch customer detail
-  await fetchCustomerDetail()
+  // Fetch customer detail & isolation logs
+  await Promise.all([fetchCustomerDetail(), fetchIsolationLogs()])
   
   // Refresh device statuses after customer detail is loaded
   if (activeNetworkDevices.value?.length > 0) {

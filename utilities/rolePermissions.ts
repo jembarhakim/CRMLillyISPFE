@@ -122,6 +122,7 @@ export const ROLE_CONFIGS: Record<string, RoleConfig> = {
       'transaction:view',
       'transaction:manage',
       'account:manage',
+      'field_payment:close',
       'audit_log:view',
     ]
   },
@@ -255,6 +256,27 @@ export const MAIN_MENU: MenuItem[] = [
     link: '/dashboard/tickets',
     feature: 'tickets',
     description: 'Support ticket management'
+  },
+  {
+    label: 'Setoran Lapangan',
+    icon: 'heroicons:banknotes',
+    link: '/dashboard/field-payment',
+    roles: [ROLES.SUPERADMIN, ROLES.FINANCE, ROLES.TECHNICIAN],
+    description: 'Penagihan tunai teknisi lapangan & closing kasir harian'
+  },
+  {
+    label: 'Pengajuan Layanan',
+    icon: 'heroicons:arrows-right-left',
+    link: '/dashboard/service-requests',
+    roles: [ROLES.SUPERADMIN, ROLES.CUSTOMER_SERVICE, ROLES.MANAJEMEN],
+    description: 'Antrean persetujuan upgrade, downgrade, dan relokasi pelanggan'
+  },
+  {
+    label: 'Mutasi Stok Lokasi',
+    icon: 'heroicons:truck',
+    link: '/dashboard/asset/stock-transfer',
+    roles: [ROLES.SUPERADMIN, ROLES.CUSTOMER_SERVICE, ROLES.TECHNICIAN, ROLES.NOC, ROLES.MANAJEMEN],
+    description: 'Saldo & transfer stok barang antara gudang utama dan teknisi'
   },
   {
     label: 'Audit Log',

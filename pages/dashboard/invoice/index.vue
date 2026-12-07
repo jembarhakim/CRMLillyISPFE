@@ -171,6 +171,7 @@ function getInvoiceStatusLabel(status?: string) {
     pending: "Menunggu",
     overdue: "Jatuh tempo",
     partial: "Dibayar sebagian",
+    partially_paid: "Dibayar sebagian",
   };
   return status ? labels[status.toLowerCase()] || status : "Tidak diketahui";
 }
@@ -1003,7 +1004,8 @@ const filteredRows = computed(() => {
       if (statusFilter.value === "unpaid_pending") {
         return (
           invoice.status?.toLowerCase() === "unpaid" ||
-          invoice.status?.toLowerCase() === "pending"
+          invoice.status?.toLowerCase() === "pending" ||
+          invoice.status?.toLowerCase() === "partially_paid"
         );
       }
       return invoice.status?.toLowerCase() === statusFilter.value.toLowerCase();
@@ -1575,6 +1577,7 @@ async function printAllUnpaidInvoices() {
             { label: 'Belum Dibayar', value: 'unpaid' },
 
             { label: 'Menunggu', value: 'pending' },
+            { label: 'Dibayar Sebagian', value: 'partially_paid' },
             { label: 'Belum Dibayar + Menunggu', value: 'unpaid_pending' },
           ]"
           option-attribute="label"
@@ -1680,7 +1683,7 @@ async function printAllUnpaidInvoices() {
       <div class="space-y-2">
         <!-- Status Badge -->
 
-        <div v-if="row.status === 'pending'" class="space-y-2">
+        <div v-if="row.status === 'pending' || row.status === 'partially_paid'" class="space-y-2">
           <button
             v-if="canManageInvoices"
             @click="openPartialPaymentModal(row)"
@@ -1816,6 +1819,16 @@ async function printAllUnpaidInvoices() {
               @click="updateStatus(row.id, 'pending', row.status)"
             >
               Tandai Menunggu
+            </UButton>
+
+            <UButton
+              size="xs"
+              color="blue"
+              variant="soft"
+              class="w-full"
+              @click="openPartialPaymentModal(row)"
+            >
+              Bayar / Cicilan
             </UButton>
           </div>
         </div>

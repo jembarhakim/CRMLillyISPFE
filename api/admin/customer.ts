@@ -417,5 +417,36 @@ export const customerAdminApi = () => {
       return response.json();
     },
 
+    executeCustomerIsolation: async (customerId: string, payload: { action: 'isolate' | 'restore'; reason: string }) => {
+      const response = await fetch(`${api}/api/admin/customer/${customerId}/isolation`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${useCookie("token").value}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success === false) {
+        throw new Error(result.message || 'Gagal menjalankan aksi isolir pelanggan');
+      }
+      return result;
+    },
+
+    getCustomerIsolationLogs: async (customerId: string) => {
+      const response = await fetch(`${api}/api/admin/customer/${customerId}/isolation-logs`, {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${useCookie("token").value}`,
+        },
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success === false) {
+        throw new Error(result.message || 'Gagal memuat riwayat isolir pelanggan');
+      }
+      return result;
+    },
+
   };
 };

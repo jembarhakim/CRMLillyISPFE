@@ -138,7 +138,8 @@ export const invoiceAdminApi = () => {
     processPartialPayment: async (
       invoiceId: string,
       amount: number,
-      reason?: string
+      reason?: string,
+      options?: { account_id?: string; method?: string; receipt_path?: string }
     ) => {
       const response = await fetch(`${api}/api/admin/invoice/${invoiceId}/partial-payment`, {
         method: "POST",
@@ -146,10 +147,30 @@ export const invoiceAdminApi = () => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${useCookie("token").value}`,
         },
-        body: JSON.stringify({ amount, reason }),
+        body: JSON.stringify({
+          amount,
+          reason,
+          account_id: options?.account_id,
+          method: options?.method,
+          receipt_path: options?.receipt_path,
+        }),
       });
       if (!response.ok) {
-        throw await createHttpError(response, 'Failed to load invoice');
+        throw await createHttpError(response, 'Failed to process manual payment');
+      }
+      return response.json();
+    },
+
+    getInvoicePayments: async (invoiceId: string) => {
+      const response = await fetch(`${api}/api/admin/invoice/${invoiceId}/payments`, {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${useCookie("token").value}`,
+        },
+      });
+      if (!response.ok) {
+        throw await createHttpError(response, 'Failed to load invoice payments');
       }
       return response.json();
     },
