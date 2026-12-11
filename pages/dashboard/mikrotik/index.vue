@@ -17,6 +17,8 @@
     <div class="w-full py-8">
       <HotspotManager class="mb-8" />
 
+      <RouterOpsPanel class="mb-8" />
+
       <details class="mb-8 rounded-lg border border-gray-200 bg-white p-4">
         <summary class="cursor-pointer font-medium text-gray-700">Monitoring SSH lama (opsional, bukan daftar perangkat The Dude)</summary>
         <div class="pt-5">
@@ -288,6 +290,7 @@ import { useApiHost } from '~/composables/useApiHost'
 import { useAuthStore } from '~/stores/auth'
 import LucideIcon from '@/components/LucideIcon.vue'
 import HotspotManager from '@/components/mikrotik/HotspotManager.vue'
+import RouterOpsPanel from '@/components/mikrotik/RouterOpsPanel.vue'
 
 // Set page title
 useHead({

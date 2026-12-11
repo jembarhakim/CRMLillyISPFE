@@ -76,6 +76,37 @@ const isLoading = ref(true)
 const selectedClassification = ref<string>('') // Default to "All" classifications
 const dateFilter = ref<string>('1day') // '1day', '7days', '30days', 'all'
 const showHistory = ref(false)
+const woScope = ref<'all' | 'today' | 'week'>('all')
+const woMineOnly = ref(false)
+
+const isOverdueSLA = (ticket: any) => {
+  if (!ticket?.sla_due_at) return false
+  if (ticket.status === 'finished' || ticket.wo_stage === 'verified' || ticket.wo_stage === 'completed') return false
+  return new Date(ticket.sla_due_at).getTime() < Date.now()
+}
+
+// WO-03 Assign Member + Conflict Detection Modal
+const showAssignMemberModal = ref(false)
+const assignTargetTicket = ref<any | null>(null)
+const assignTechId = ref('')
+const assignAreaId = ref('')
+const assignScheduledAt = ref('')
+const assignReason = ref('')
+const assignSubmitting = ref(false)
+const availableTechList = ref<any[]>([])
+const assignConflictWarning = ref('')
+
+// WO-03 Technician Reject Task Modal
+const showRejectTaskModal = ref(false)
+const rejectTaskTargetId = ref<number | null>(null)
+const rejectTaskReason = ref('')
+const rejectTaskSubmitting = ref(false)
+
+// WO-09 Coordinator Verify-Reject Modal
+const showVerifyRejectModal = ref(false)
+const verifyRejectTargetId = ref<number | null>(null)
+const verifyRejectReason = ref('')
+const verifyRejectSubmitting = ref(false)
 
 // Loading states for action buttons
 const actionLoading = ref<{ [key: string]: boolean }>({})
@@ -510,7 +541,11 @@ async function refresh() {
     console.log('Auth token:', authStore.getToken)
     console.log('User role:', authStore.user?.role)
 
-    const res: any = await ticketsApi().list()
+    const res: any = await ticketsApi().listWithFilter({
+      history: showHistory.value,
+      scope: woScope.value,
+      mine: woMineOnly.value,
+    })
     console.log('Tickets API response:', res)
 
     rows.value = res.data || res
@@ -700,6 +735,100 @@ async function sendToNOC() {
     } catch { }
   } finally {
     actionLoading.value[actionKey] = false
+  }
+}
+
+async function loadAvailableTechsForAssign() {
+  if (!assignTargetTicket.value) return
+  try {
+    const res: any = await ticketsApi().availableTechnicians({
+      area_id: assignAreaId.value || undefined,
+      scheduled_at: assignScheduledAt.value || undefined,
+      exclude_ticket_id: assignTargetTicket.value.id,
+    })
+    availableTechList.value = Array.isArray(res?.data) ? res.data : []
+  } catch (_) {
+    availableTechList.value = []
+  }
+}
+
+async function openAssignMemberModal(ticket: any) {
+  assignTargetTicket.value = ticket
+  assignTechId.value = ticket?.assigned_to || ''
+  assignAreaId.value = ''
+  assignScheduledAt.value = ticket?.scheduled_at ? new Date(ticket.scheduled_at).toISOString().slice(0, 16) : ''
+  assignReason.value = ''
+  assignConflictWarning.value = ''
+  showAssignMemberModal.value = true
+  await loadAvailableTechsForAssign()
+}
+
+async function submitAssignMember(force = false) {
+  if (!assignTargetTicket.value || !assignTechId.value) return
+  assignSubmitting.value = true
+  assignConflictWarning.value = ''
+  try {
+    await ticketsApi().assignMember(assignTargetTicket.value.id, {
+      technician_id: assignTechId.value,
+      scheduled_at: assignScheduledAt.value || undefined,
+      force,
+      reason: assignReason.value || undefined,
+    })
+    showAssignMemberModal.value = false
+    useCustomToast().add({ title: 'Berhasil', description: 'Teknisi berhasil ditugaskan ke work order.', color: 'green', timeout: 3000 })
+    await refresh()
+  } catch (e: any) {
+    const status = e?.status || e?.statusCode || e?.response?.status
+    const msg = e?.data?.message || e?.message || 'Gagal menugaskan teknisi'
+    if (status === 409) {
+      assignConflictWarning.value = String(msg)
+    } else {
+      notification.error('Gagal', String(msg), 5000)
+    }
+  } finally {
+    assignSubmitting.value = false
+  }
+}
+
+function openRejectTaskModal(ticketId: number) {
+  rejectTaskTargetId.value = ticketId
+  rejectTaskReason.value = ''
+  showRejectTaskModal.value = true
+}
+
+async function submitRejectTask() {
+  if (!rejectTaskTargetId.value || !rejectTaskReason.value.trim()) return
+  rejectTaskSubmitting.value = true
+  try {
+    await ticketsApi().rejectTicket(rejectTaskTargetId.value, rejectTaskReason.value.trim())
+    showRejectTaskModal.value = false
+    useCustomToast().add({ title: 'Tugas Ditolak', description: 'Work order dikembalikan ke antrean.', color: 'amber', timeout: 3000 })
+    await refresh()
+  } catch (e: any) {
+    notification.error('Gagal', String(e?.data?.message || e?.message || 'Gagal menolak tugas'), 5000)
+  } finally {
+    rejectTaskSubmitting.value = false
+  }
+}
+
+function openVerifyRejectModal(ticketId: number) {
+  verifyRejectTargetId.value = ticketId
+  verifyRejectReason.value = ''
+  showVerifyRejectModal.value = true
+}
+
+async function submitVerifyReject() {
+  if (!verifyRejectTargetId.value || !verifyRejectReason.value.trim()) return
+  verifyRejectSubmitting.value = true
+  try {
+    await ticketsApi().verifyReject(verifyRejectTargetId.value, verifyRejectReason.value.trim())
+    showVerifyRejectModal.value = false
+    useCustomToast().add({ title: 'Laporan Ditolak', description: 'Laporan dikembalikan ke teknisi dengan notifikasi.', color: 'amber', timeout: 3000 })
+    await refresh()
+  } catch (e: any) {
+    notification.error('Gagal', String(e?.data?.message || e?.message || 'Gagal menolak laporan'), 5000)
+  } finally {
+    verifyRejectSubmitting.value = false
   }
 }
 
@@ -1160,6 +1289,13 @@ const getTicketActions = (ticket: any) => {
         show: true,
         tooltip: 'Tugaskan tiket ke teknisi'
       })
+      actions.push({
+        label: 'Jadwalkan Teknisi',
+        color: 'bg-indigo-600',
+        action: () => { openAssignMemberModal(ticket) },
+        show: true,
+        tooltip: 'Pilih teknisi spesifik per area & cek bentrok jadwal'
+      })
     }
   }
 
@@ -1244,6 +1380,15 @@ const getTicketActions = (ticket: any) => {
 
     // Always show customer details for technicians
     if (isTechnician.value) {
+      if (ticket.assigned_to && !ticket.technician_completed && !ticket.is_locked) {
+        actions.push({
+          label: 'Tolak Tugas',
+          color: 'bg-rose-600',
+          action: () => { openRejectTaskModal(ticket.id) },
+          show: true,
+          tooltip: 'Tolak tugas dengan alasan wajib'
+        })
+      }
       actions.push({
         label: 'Detail Pelanggan',
         color: 'bg-sky-600',
@@ -1285,13 +1430,20 @@ const getTicketActions = (ticket: any) => {
       }
     }
 
-    if (isAdmin.value || isCustomerService.value) {
+    if (isAdmin.value || isCustomerService.value || isNOC.value) {
       actions.push({
         label: 'Selesaikan Tiket',
         color: 'bg-emerald-600',
         action: () => { actPrepareResolve(ticket.id) },
         show: true,
         tooltip: 'Selesaikan tiket (langkah akhir)'
+      })
+      actions.push({
+        label: 'Tolak Laporan',
+        color: 'bg-amber-600',
+        action: () => { openVerifyRejectModal(ticket.id) },
+        show: true,
+        tooltip: 'Kembalikan laporan ke teknisi dengan alasan wajib'
       })
     }
   }
@@ -1692,7 +1844,7 @@ async function fetchAllTickets(params: any) {
   // params is kept for parity; current API does not filter server-side
   isLoading.value = true
   await ticketsApi()
-    .list(showHistory.value)
+    .listWithFilter({ history: showHistory.value, scope: woScope.value, mine: woMineOnly.value })
     .then((response: any) => {
       const data = response.data || response
 
@@ -1735,6 +1887,10 @@ watch(dateFilter, (newValue) => {
   // History mode turns off only when selecting 1day
   showHistory.value = newValue !== '1day'
   // Refetch tickets when date filter changes
+  fetchAllTickets({})
+})
+
+watch([woScope, woMineOnly], () => {
   fetchAllTickets({})
 })
 
@@ -1968,6 +2124,27 @@ const visibleAndSortedTickets = computed(() => {
         </div>
       </div>
 
+      <!-- WO-04 Mobile/Teknisi Quick Schedule & Ownership Filter -->
+      <div class="bg-white rounded-lg shadow border border-gray-100 p-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-medium text-gray-600">Jadwal WO:</span>
+          <button
+            v-for="sc in [{ v: 'today', l: 'Hari Ini' }, { v: 'week', l: 'Minggu Ini' }, { v: 'all', l: 'Semua' }]"
+            :key="sc.v"
+            type="button"
+            @click="woScope = sc.v as any"
+            class="px-3 py-1 rounded-full text-xs font-medium border transition-colors"
+            :class="woScope === sc.v ? 'bg-blue-600 text-white border-blue-600' : 'bg-gray-50 text-gray-700 border-gray-300'"
+          >
+            {{ sc.l }}
+          </button>
+        </div>
+        <label v-if="isTechnician" class="inline-flex items-center gap-2 text-xs font-medium text-gray-700 cursor-pointer">
+          <input v-model="woMineOnly" type="checkbox" class="rounded border-gray-300" />
+          Hanya Tugas Saya / Tim Saya
+        </label>
+      </div>
+
       <div v-if="showUpdatesBanner"
         class="p-3 rounded bg-yellow-50 border border-yellow-200 text-yellow-800 flex items-center justify-between">
         <div>
@@ -2132,6 +2309,10 @@ const visibleAndSortedTickets = computed(() => {
                         class="inline-flex items-center px-3 py-2 rounded-lg text-sm font-bold bg-red-600 text-white shadow-lg border-2 border-red-700 animate-pulse">
                         ⚠️ Belum Selesai
                       </span>
+                      <span v-if="isOverdueSLA(r)"
+                        class="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-600 text-white">
+                        OVERDUE SLA
+                      </span>
                     </td>
                       <td class="p-2 capitalize">{{ r.current_assignee_name || r.current_assignee_role || '-' }}</td>
                       <td class="p-2 text-sm">
@@ -2269,6 +2450,10 @@ const visibleAndSortedTickets = computed(() => {
                     <span v-else
                       class="inline-flex items-center px-3 py-2 rounded-lg text-sm font-bold bg-red-600 text-white shadow-lg border-2 border-red-700 animate-pulse">
                       ⚠️ Unfinished
+                    </span>
+                    <span v-if="isOverdueSLA(r)"
+                      class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-600 text-white">
+                      OVERDUE SLA
                     </span>
                   </div>
                   <h3 class="font-semibold text-gray-900 text-base leading-tight">{{ r.title }}</h3>
@@ -2846,5 +3031,96 @@ const visibleAndSortedTickets = computed(() => {
         @close="closeCustomerDetailModal"
       />
     </ClientOnly>
+
+    <!-- WO-03 Modal Penugasan Teknisi & Cek Bentrok -->
+    <div v-if="showAssignMemberModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div class="bg-white rounded-xl shadow-xl w-full max-w-lg p-5 space-y-4">
+        <div class="flex items-center justify-between border-b pb-2">
+          <h3 class="text-base font-semibold text-gray-900">Jadwalkan Teknisi (WO #{{ assignTargetTicket?.id }})</h3>
+          <button @click="showAssignMemberModal = false" class="text-gray-400 hover:text-gray-700">✕</button>
+        </div>
+
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block font-medium text-gray-700 mb-1">Filter Area Kerja (Opsional)</label>
+            <select v-model="assignAreaId" @change="loadAvailableTechsForAssign" class="w-full px-3 py-2 border rounded-lg bg-white">
+              <option value="">Semua Area</option>
+              <option v-for="a in areas" :key="a.id" :value="a.id">{{ a.code_name || a.name_village || a.id }}</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-medium text-gray-700 mb-1">Jadwal Kunjungan</label>
+            <input v-model="assignScheduledAt" @change="loadAvailableTechsForAssign" type="datetime-local" class="w-full px-3 py-2 border rounded-lg bg-white" />
+          </div>
+          <div>
+            <label class="block font-medium text-gray-700 mb-1">Pilih Teknisi *</label>
+            <select v-model="assignTechId" class="w-full px-3 py-2 border rounded-lg bg-white">
+              <option value="">Pilih teknisi...</option>
+              <option v-for="t in availableTechList" :key="t.id" :value="t.id">
+                {{ t.name }} — {{ t.active_wo_count }} WO aktif {{ t.has_conflict ? '⚠️ BENTROK JADWAL' : '' }}
+              </option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-medium text-gray-700 mb-1">Catatan Penugasan / Reassign</label>
+            <input v-model.trim="assignReason" type="text" placeholder="Opsional..." class="w-full px-3 py-2 border rounded-lg bg-white" />
+          </div>
+
+          <div v-if="assignConflictWarning" class="p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 space-y-2">
+            <p class="font-semibold">{{ assignConflictWarning }}</p>
+            <button type="button" @click="submitAssignMember(true)" class="px-3 py-1 bg-red-600 text-white rounded hover:bg-red-700">
+              Paksa Tugaskan Tetap
+            </button>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t">
+          <button @click="showAssignMemberModal = false" class="px-4 py-2 text-xs border rounded-lg text-gray-700">Batal</button>
+          <button @click="submitAssignMember(false)" :disabled="assignSubmitting || !assignTechId" class="px-4 py-2 text-xs bg-indigo-600 text-white rounded-lg disabled:opacity-50">
+            {{ assignSubmitting ? 'Menyimpan...' : 'Tugaskan Teknisi' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- WO-03 Modal Tolak Tugas Teknisi -->
+    <div v-if="showRejectTaskModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-5 space-y-4">
+        <div class="flex items-center justify-between border-b pb-2">
+          <h3 class="text-base font-semibold text-gray-900">Tolak Tugas WO #{{ rejectTaskTargetId }}</h3>
+          <button @click="showRejectTaskModal = false" class="text-gray-400 hover:text-gray-700">✕</button>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-700 mb-1">Alasan Penolakan (Wajib) *</label>
+          <textarea v-model="rejectTaskReason" rows="3" placeholder="Tuliskan alasan penolakan tugas..." class="w-full px-3 py-2 text-xs border rounded-lg bg-white" />
+        </div>
+        <div class="flex justify-end gap-2">
+          <button @click="showRejectTaskModal = false" class="px-4 py-2 text-xs border rounded-lg text-gray-700">Batal</button>
+          <button @click="submitRejectTask" :disabled="rejectTaskSubmitting || !rejectTaskReason.trim()" class="px-4 py-2 text-xs bg-rose-600 text-white rounded-lg disabled:opacity-50">
+            {{ rejectTaskSubmitting ? 'Mengirim...' : 'Kirim Penolakan' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- WO-09 Modal Tolak Laporan Koordinator -->
+    <div v-if="showVerifyRejectModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-5 space-y-4">
+        <div class="flex items-center justify-between border-b pb-2">
+          <h3 class="text-base font-semibold text-gray-900">Tolak Laporan WO #{{ verifyRejectTargetId }}</h3>
+          <button @click="showVerifyRejectModal = false" class="text-gray-400 hover:text-gray-700">✕</button>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-700 mb-1">Alasan Penolakan Verifikasi (Wajib) *</label>
+          <textarea v-model="verifyRejectReason" rows="3" placeholder="Jelaskan kekurangan laporan agar diperbaiki teknisi..." class="w-full px-3 py-2 text-xs border rounded-lg bg-white" />
+        </div>
+        <div class="flex justify-end gap-2">
+          <button @click="showVerifyRejectModal = false" class="px-4 py-2 text-xs border rounded-lg text-gray-700">Batal</button>
+          <button @click="submitVerifyReject" :disabled="verifyRejectSubmitting || !verifyRejectReason.trim()" class="px-4 py-2 text-xs bg-amber-600 text-white rounded-lg disabled:opacity-50">
+            {{ verifyRejectSubmitting ? 'Mengirim...' : 'Tolak & Kembalikan' }}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>

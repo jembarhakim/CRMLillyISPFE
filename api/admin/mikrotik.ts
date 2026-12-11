@@ -2,6 +2,14 @@ export const mikrotikAdminApi = () => {
   const api = useApiHost();
   const authStore = useAuthStore();
 
+  const requireToken = (): string => {
+    const token = authStore.getToken;
+    if (!token || token === "null" || token === "undefined") {
+      throw new Error("Sesi login tidak ditemukan. Silakan login kembali.");
+    }
+    return token;
+  };
+
   const parseResponse = async <T>(response: Response, fallbackMessage: string): Promise<T> => {
     const responseText = await response.text();
     let payload: unknown;
@@ -10,11 +18,14 @@ export const mikrotikAdminApi = () => {
       payload = JSON.parse(responseText);
     } catch {
       const detail = responseText.trim().slice(0, 400);
-      throw new Error(
+      const err: any = new Error(
         `${fallbackMessage} (HTTP ${response.status}): ${
           detail || "server returned an empty, non-JSON response"
         }`,
       );
+      err.status = response.status;
+      err.statusCode = response.status;
+      throw err;
     }
 
     const result =
@@ -22,7 +33,10 @@ export const mikrotikAdminApi = () => {
         ? (payload as { success?: boolean; message?: string } & Record<string, unknown>)
         : {};
     if (!response.ok || result.success === false) {
-      throw new Error(result.message || `${fallbackMessage} (HTTP ${response.status})`);
+      const err: any = new Error(result.message || `${fallbackMessage} (HTTP ${response.status})`);
+      err.status = response.status;
+      err.statusCode = response.status;
+      throw err;
     }
     return result as T;
   };
@@ -32,10 +46,7 @@ export const mikrotikAdminApi = () => {
     method = "GET",
     body?: Record<string, unknown>,
   ): Promise<T> => {
-    const token = authStore.getToken;
-    if (!token || token === "null" || token === "undefined") {
-      throw new Error("Sesi login tidak ditemukan. Silakan login kembali.");
-    }
+    const token = requireToken();
 
     const response = await fetch(`${api}/api/admin/mikrotik/routeros${path}`, {
       method,
@@ -185,6 +196,72 @@ export const mikrotikAdminApi = () => {
         requestRouterOS(`/hotspot/users/${encodeURIComponent(name)}`, "DELETE"),
       kickHotspotUser: (name: string) =>
         requestRouterOS(`/hotspot/active/${encodeURIComponent(name)}/kick`, "POST"),
+    },
+
+    credentials: {
+      list: async () => {
+        const token = requireToken();
+        const response = await fetch(`${api}/api/admin/mikrotik/credentials`, {
+          method: "GET",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        return parseResponse(response, "Gagal memuat kredensial router");
+      },
+      upsert: async (payload: {
+        id?: string;
+        name: string;
+        vendor: "mikrotik" | "radius";
+        host: string;
+        port: number;
+        username: string;
+        password?: string;
+        use_tls?: boolean;
+        is_default?: boolean;
+        is_active?: boolean;
+        notes?: string;
+      }) => {
+        const token = requireToken();
+        const response = await fetch(`${api}/api/admin/mikrotik/credentials`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+        return parseResponse(response, "Gagal menyimpan kredensial router");
+      },
+      remove: async (id: string) => {
+        const token = requireToken();
+        const response = await fetch(`${api}/api/admin/mikrotik/credentials/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        return parseResponse(response, "Gagal menghapus kredensial router");
+      },
+    },
+
+    autoIsolation: {
+      getConfig: async () => {
+        const token = requireToken();
+        const response = await fetch(`${api}/api/admin/mikrotik/auto-isolation/config`, {
+          method: "GET",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        return parseResponse(response, "Gagal memuat konfigurasi auto-isolir");
+      },
+      run: async (payload: { dry_run: boolean; grace_period_days?: number }) => {
+        const token = requireToken();
+        const response = await fetch(`${api}/api/admin/mikrotik/auto-isolation/run`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+        return parseResponse(response, "Gagal menjalankan auto-isolir");
+      },
     },
   };
 };

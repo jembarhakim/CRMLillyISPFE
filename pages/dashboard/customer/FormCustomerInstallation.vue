@@ -163,7 +163,24 @@ const state = reactive({
   pendingMacUpdate: null as
     | { mac: string; shifted_mac?: string; sticker_mac?: string | null }
     | null,
+
+  // Tahap 4 (WO-06 & INV-03): Optional Optical Power dBm & consumable material deductions
+  optical_power_dbm: "" as string | number,
+  materials: [] as Array<{ item_id: string; qty: number; unit: string; notes: string }>,
 });
+
+const catalogMaterialItems = ref<any[]>([]);
+const addMaterialRow = () => {
+  state.materials.push({ item_id: "", qty: 1, unit: "PCS", notes: "" });
+};
+const removeMaterialRow = (idx: number) => {
+  state.materials.splice(idx, 1);
+};
+const syncMaterialUnit = (idx: number) => {
+  const row = state.materials[idx];
+  const found = catalogMaterialItems.value.find((it) => it.id === row?.item_id);
+  if (found?.default_unit) row.unit = found.default_unit;
+};
 
 // Create a ref for the file input
 const fileInputRef = ref<HTMLInputElement | null>(null);
@@ -751,6 +768,18 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
     formData.append("password", state.password);
     formData.append("user_status", state.user_status);
     formData.append("installation_notes", state.installation_notes);
+
+    if (
+      state.optical_power_dbm !== "" &&
+      state.optical_power_dbm !== null &&
+      state.optical_power_dbm !== undefined
+    ) {
+      formData.append("optical_power_dbm", String(state.optical_power_dbm));
+    }
+    const validMaterials = state.materials.filter((m) => m.item_id && Number(m.qty) > 0);
+    if (validMaterials.length > 0) {
+      formData.append("materials", JSON.stringify(validMaterials));
+    }
 
     // Append document photo if selected
     if (state.document_photo) {
@@ -1981,6 +2010,14 @@ async function fetchDHCPLease() {
 
 // Load data on component mount
 onMounted(async () => {
+  fetch(`${useApiHost()}/api/admin/items-catalog`, {
+    headers: { Authorization: `Bearer ${authStore.getToken}` },
+  })
+    .then((r) => r.json())
+    .then((res) => {
+      if (Array.isArray(res?.data)) catalogMaterialItems.value = res.data;
+    })
+    .catch(() => {});
   console.log("[FormCustomerInstallation] Component mounted, loading data...");
   console.log(
     "[FormCustomerInstallation] Component should now be rendered inside modal"
@@ -4481,6 +4518,89 @@ onMounted(async () => {
               class="w-full customer-input"
             />
           </UFormGroup>
+
+          <!-- Tahap 4 (WO-06 / INV-03): Redaman Optik & Material Habis Pakai -->
+          <div class="mt-5 p-4 rounded-xl border border-gray-200 bg-slate-50 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 class="text-sm font-semibold text-gray-900">Redaman Optik & Material Habis Pakai (INV-03)</h4>
+                <p class="text-xs text-gray-500">Pemakaian kabel dropcore / konektor / pigtail otomatis memotong stok gudang saat PSB disubmit.</p>
+              </div>
+              <button
+                type="button"
+                @click="addMaterialRow"
+                class="px-3 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700"
+              >
+                + Tambah Material
+              </button>
+            </div>
+
+            <div class="max-w-xs">
+              <label class="block text-xs font-medium text-gray-700 mb-1">Redaman Optik FTTH (dBm)</label>
+              <input
+                v-model="state.optical_power_dbm"
+                type="number"
+                step="0.01"
+                placeholder="mis: -18.5"
+                class="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg bg-white text-gray-900"
+              />
+            </div>
+
+            <div v-if="state.materials.length > 0" class="space-y-2">
+              <div
+                v-for="(mat, idx) in state.materials"
+                :key="idx"
+                class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2.5 rounded-lg border border-gray-200"
+              >
+                <div class="sm:col-span-5">
+                  <select
+                    v-model="mat.item_id"
+                    @change="syncMaterialUnit(idx)"
+                    class="w-full px-2.5 py-1.5 text-xs border border-gray-300 rounded bg-white text-gray-900"
+                  >
+                    <option value="">Pilih material...</option>
+                    <option v-for="it in catalogMaterialItems" :key="it.id" :value="it.id">
+                      {{ it.name }} ({{ it.default_unit || 'PCS' }})
+                    </option>
+                  </select>
+                </div>
+                <div class="sm:col-span-2">
+                  <input
+                    v-model.number="mat.qty"
+                    type="number"
+                    min="1"
+                    placeholder="Qty"
+                    class="w-full px-2.5 py-1.5 text-xs border border-gray-300 rounded bg-white text-gray-900"
+                  />
+                </div>
+                <div class="sm:col-span-2">
+                  <input
+                    v-model.trim="mat.unit"
+                    type="text"
+                    placeholder="Unit"
+                    class="w-full px-2.5 py-1.5 text-xs border border-gray-300 rounded bg-white text-gray-900"
+                  />
+                </div>
+                <div class="sm:col-span-2">
+                  <input
+                    v-model.trim="mat.notes"
+                    type="text"
+                    placeholder="Catatan"
+                    class="w-full px-2.5 py-1.5 text-xs border border-gray-300 rounded bg-white text-gray-900"
+                  />
+                </div>
+                <div class="sm:col-span-1 text-right">
+                  <button
+                    type="button"
+                    @click="removeMaterialRow(idx)"
+                    class="px-2 py-1 text-xs text-red-600 hover:bg-red-50 rounded"
+                  >
+                    Hapus
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </UForm>
     </div>

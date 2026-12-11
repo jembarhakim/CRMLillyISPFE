@@ -157,5 +157,74 @@ export const ticketsApi = () => {
       const url = queryString ? `${base}/api/tickets/accumulation/high?${queryString}` : `${base}/api/tickets/accumulation/high`;
       return $fetch(url, { headers: authHeader() })
     },
+
+    // Tahap 4: Work Order scheduling, state machine, field report, signature, SLA, productivity & inventory
+    listWithFilter: (opts?: { history?: boolean; scope?: string; mine?: boolean }) => {
+      const params = new URLSearchParams();
+      if (opts?.history) params.append('history', 'true');
+      if (opts?.scope && opts.scope !== 'all') params.append('scope', opts.scope);
+      if (opts?.mine) params.append('mine', 'true');
+      const qs = params.toString();
+      return $fetch(qs ? `${base}/api/tickets?${qs}` : `${base}/api/tickets`, { headers: authHeader() });
+    },
+    availableTechnicians: (opts?: { area_id?: string; scheduled_at?: string; exclude_ticket_id?: number }) => {
+      const params = new URLSearchParams();
+      if (opts?.area_id) params.append('area_id', opts.area_id);
+      if (opts?.scheduled_at) params.append('scheduled_at', opts.scheduled_at);
+      if (opts?.exclude_ticket_id) params.append('exclude_ticket_id', opts.exclude_ticket_id.toString());
+      const qs = params.toString();
+      return $fetch(qs ? `${base}/api/tickets/technicians/available?${qs}` : `${base}/api/tickets/technicians/available`, { headers: authHeader() });
+    },
+    assignMember: (id: number, body: { technician_id: string; scheduled_at?: string; force?: boolean; reason?: string }) =>
+      $fetch(`${base}/api/tickets/${id}/assign-member`, { method: 'POST', body, headers: authHeader() }),
+    rejectTicket: (id: number, reason: string) =>
+      $fetch(`${base}/api/tickets/${id}/reject`, { method: 'POST', body: { reason }, headers: authHeader() }),
+    assignmentLogs: (id: number) =>
+      $fetch(`${base}/api/tickets/${id}/assignment-logs`, { headers: authHeader() }),
+    updateWOStatus: (id: number, body: { stage: string; latitude?: number; longitude?: number; reason?: string }) =>
+      $fetch(`${base}/api/tickets/${id}/wo-status`, { method: 'POST', body, headers: authHeader() }),
+    woStatusLogs: (id: number) =>
+      $fetch(`${base}/api/tickets/${id}/wo-status-logs`, { headers: authHeader() }),
+    submitFieldReport: (id: number, body: { optical_power_dbm?: number; latitude?: number; longitude?: number; notes?: string; network_architecture?: string }) =>
+      $fetch(`${base}/api/tickets/${id}/field-report`, { method: 'POST', body, headers: authHeader() }),
+    saveSignature: (id: number, body: { signature_data_url: string; signed_by: string }) =>
+      $fetch(`${base}/api/tickets/${id}/signature`, { method: 'POST', body, headers: authHeader() }),
+    getBeritaAcara: (id: number) =>
+      $fetch(`${base}/api/tickets/${id}/berita-acara`, { headers: authHeader() }),
+    verifyReject: (id: number, reason: string) =>
+      $fetch(`${base}/api/tickets/${id}/verify-reject`, { method: 'POST', body: { reason }, headers: authHeader() }),
+    addMaterials: (id: number, materials: { item_id: string; qty: number; unit?: string; notes?: string }[]) =>
+      $fetch(`${base}/api/tickets/${id}/materials`, { method: 'POST', body: { materials }, headers: authHeader() }),
+    getMaterials: (id: number) =>
+      $fetch(`${base}/api/tickets/${id}/materials`, { headers: authHeader() }),
+    getCustomerAssets: (id: number) =>
+      $fetch(`${base}/api/tickets/${id}/customer-assets`, { headers: authHeader() }),
+    replaceRouter: (id: number, body: { old_asset_item_id?: string; old_mac_address?: string; old_status: 'damaged' | 'maintenance'; new_asset_item_id: string; sync_mikrotik?: boolean; notes?: string }) =>
+      $fetch(`${base}/api/tickets/${id}/replace-router`, { method: 'POST', body, headers: authHeader() }),
+    dismantleReturn: (id: number, body: { deactivate_services?: boolean; items: { asset_item_id?: string; mac_address?: string; target_status: 'in_stock' | 'maintenance' | 'damaged'; adaptor_returned: boolean; notes?: string }[] }) =>
+      $fetch(`${base}/api/tickets/${id}/dismantle-return`, { method: 'POST', body, headers: authHeader() }),
+    productivityReport: (opts?: { start_date?: string; end_date?: string; technician_id?: string; area_id?: string }) => {
+      const params = new URLSearchParams();
+      if (opts?.start_date) params.append('start_date', opts.start_date);
+      if (opts?.end_date) params.append('end_date', opts.end_date);
+      if (opts?.technician_id) params.append('technician_id', opts.technician_id);
+      if (opts?.area_id) params.append('area_id', opts.area_id);
+      const qs = params.toString();
+      return $fetch(qs ? `${base}/api/tickets/reports/productivity?${qs}` : `${base}/api/tickets/reports/productivity`, { headers: authHeader() });
+    },
+    downloadProductivityXlsx: async (opts?: { start_date?: string; end_date?: string; technician_id?: string; area_id?: string }) => {
+      const params = new URLSearchParams({ format: 'xlsx' });
+      if (opts?.start_date) params.append('start_date', opts.start_date);
+      if (opts?.end_date) params.append('end_date', opts.end_date);
+      if (opts?.technician_id) params.append('technician_id', opts.technician_id);
+      if (opts?.area_id) params.append('area_id', opts.area_id);
+      const res = await fetch(`${base}/api/tickets/reports/productivity?${params.toString()}`, { headers: authHeader() });
+      if (!res.ok) throw new Error(`Gagal mengunduh Excel (${res.status})`);
+      return res.blob();
+    },
+    getSLAConfigs: () => $fetch(`${base}/api/tickets/sla-configs`, { headers: authHeader() }),
+    upsertSLAConfig: (body: { id?: string; classification_id: string; priority: string; target_hours: number; escalate_before_minutes?: number; is_active?: boolean }) =>
+      $fetch(`${base}/api/tickets/sla-configs`, { method: 'PUT', body, headers: authHeader() }),
+    triggerSLACheck: () => $fetch(`${base}/api/tickets/sla/check`, { method: 'POST', headers: authHeader() }),
   }
 }

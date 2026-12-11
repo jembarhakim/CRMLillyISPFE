@@ -730,6 +730,14 @@
             <p class="text-sm text-green-700">Pekerjaan telah otomatis ditandai sebagai selesai.</p>
           </div>
         </div>
+
+        <!-- Tahap 4 Mobile Tools: Quick Contact, WO State Machine, Redaman/GPS, Material/Router Swap/Dismantle, Signature -->
+        <TechnicianMobileTools
+          :ticket-id="ticketId"
+          :ticket="ticketData"
+          :read-only="readOnly"
+          @updated="loadTicketData"
+        />
       </div>
     </div>
 
@@ -852,6 +860,7 @@ import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { ticketsApi } from '@/api/tickets'
 import { useApiHost } from '@/composables/useApiHost'
 import { useNotification } from '@/composables/useNotification'
+import TechnicianMobileTools from '@/components/tickets/TechnicianMobileTools.vue'
 
 interface ChecklistStep {
   step_id: number

@@ -707,7 +707,57 @@ class="bg-white border border-gray-200 rounded-lg p-6"
 
           <!-- Connection Status Tab -->
           <div v-if="activeTab === 'connection'" class="space-y-6">
-            
+            <!-- Multi-Service List (FND-04) -->
+            <div class="bg-white border border-gray-200 rounded-lg p-6 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-lg font-semibold text-gray-900">Daftar Layanan Pelanggan</h3>
+                  <p class="text-xs text-gray-500">Satu pelanggan dapat memiliki lebih dari 1 titik layanan aktif.</p>
+                </div>
+                <button
+                  v-if="canManageServices"
+                  type="button"
+                  @click="showAddServiceForm = !showAddServiceForm"
+                  class="px-3 py-1.5 text-xs font-medium bg-blue-600 text-white rounded-md hover:bg-blue-700"
+                >
+                  {{ showAddServiceForm ? 'Tutup Form' : '+ Tambah Layanan' }}
+                </button>
+              </div>
+
+              <form v-if="showAddServiceForm && canManageServices" @submit.prevent="submitNewService" class="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 bg-gray-50 rounded-lg border">
+                <input v-model.trim="newServiceForm.service_label" type="text" placeholder="Label Lokasi (mis: Cabang 2 / Kos)" class="px-3 py-2 text-xs border rounded bg-white" />
+                <select v-model="newServiceForm.product_id" class="px-3 py-2 text-xs border rounded bg-white">
+                  <option value="">Pilih Paket Internet</option>
+                  <option v-for="pkg in internetPackages" :key="pkg.id" :value="pkg.id">{{ pkg.name }}</option>
+                </select>
+                <input v-model.trim="newServiceForm.odp_code" type="text" placeholder="Kode ODP (mis: ODP-SDYU-04)" class="px-3 py-2 text-xs border rounded bg-white" />
+                <input v-model.trim="newServiceForm.user_login" type="text" placeholder="Akun PPPoE / Hotspot" class="px-3 py-2 text-xs border rounded bg-white" />
+                <input v-model.trim="newServiceForm.ip_address" type="text" placeholder="IP Address (mis: 10.3.2.80)" class="px-3 py-2 text-xs border rounded bg-white" />
+                <input v-model.trim="newServiceForm.mac_address" type="text" placeholder="MAC Address (AA:BB:CC:DD:EE:FF)" class="px-3 py-2 text-xs border rounded bg-white" />
+                <div class="sm:col-span-3 flex justify-end">
+                  <button type="submit" :disabled="savingService" class="px-4 py-1.5 text-xs font-medium bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50">
+                    {{ savingService ? 'Menyimpan...' : 'Simpan Titik Layanan' }}
+                  </button>
+                </div>
+              </form>
+
+              <div v-if="customerServices.length === 0" class="text-xs text-gray-500">
+                Belum ada titik layanan terdaftar untuk pelanggan ini.
+              </div>
+              <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div v-for="svc in customerServices" :key="svc.id" class="p-3 rounded-lg border bg-slate-50 space-y-1 text-xs">
+                  <div class="flex items-center justify-between">
+                    <span class="font-semibold text-gray-900">{{ svc.service_label || svc.product?.name || 'Layanan Utama' }}</span>
+                    <span class="px-2 py-0.5 rounded-full font-medium" :class="(svc.user_status || 'active').toLowerCase() === 'active' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'">
+                      {{ svc.user_status || 'Active' }}
+                    </span>
+                  </div>
+                  <p class="text-gray-700">Paket: <strong>{{ svc.product?.name || svc.network_device?.product?.name || '-' }}</strong></p>
+                  <p class="text-gray-600">PPPoE/User: {{ svc.user_login || '-' }} · ODP: {{ svc.odp_code || '-' }}</p>
+                  <p class="font-mono text-gray-600">IP: {{ svc.ip_address || svc.network_device?.ip_static || '-' }} · MAC: {{ svc.mac_address || svc.network_device?.mac_address || '-' }}</p>
+                </div>
+              </div>
+            </div>
 
             <!-- Connection Control -->
             <div class="bg-white border border-gray-200 rounded-lg p-6">
@@ -1221,15 +1271,27 @@ import { useApiHost } from '@/composables/useApiHost'
 import { useRolePermissions } from '@/composables/useRolePermissions'
 import { useCookie } from '#app'
 
-const { isAdmin, isFinance, isNOC } = useRolePermissions()
+const { isAdmin, isFinance, isNOC, isCustomerService } = useRolePermissions()
 const canControlIsolation = computed(() => isAdmin.value || isFinance.value || isNOC.value)
+const canManageServices = computed(() => isAdmin.value || isCustomerService.value || isNOC.value)
 const isolationReason = ref('')
 const isolationLogs = ref<any[]>([])
+const showAddServiceForm = ref(false)
+const savingService = ref(false)
+const newServiceForm = ref({
+  service_label: '',
+  product_id: '',
+  odp_code: '',
+  user_login: '',
+  ip_address: '',
+  mac_address: ''
+})
 
 const props = defineProps<Props>()
 const emit = defineEmits(['close'])
 
 const customerDetail = ref<any>(null)
+const customerServices = ref<any[]>([])
 const customerTickets = ref<any[]>([])
 const customerInvoices = ref<any[]>([])
 const loading = ref(true)
@@ -2211,9 +2273,10 @@ const fetchCustomerDetail = async () => {
 
     console.log(`Fetching data for customer ID: ${props.customerId}`)
 
-    // Fetch customer detail, tickets, invoices in parallel first (need detail coords before pulling reports)
-    const [customerResponse, ticketsResponse, invoicesResponse] = await Promise.allSettled([
+    // Fetch customer detail, services, tickets, invoices in parallel first (need detail coords before pulling reports)
+    const [customerResponse, servicesResponse, ticketsResponse, invoicesResponse] = await Promise.allSettled([
       customerAdminApi().getCustomerDetail(props.customerId),
+      customerAdminApi().getCustomerServices(props.customerId),
       customerAdminApi().getCustomerTickets(props.customerId),
       customerAdminApi().getCustomerInvoices(props.customerId)
     ])
@@ -2231,6 +2294,12 @@ const fetchCustomerDetail = async () => {
       )
     } else {
       throw new Error('Gagal memuat detail pelanggan')
+    }
+
+    if (servicesResponse.status === 'fulfilled' && Array.isArray(servicesResponse.value?.data)) {
+      customerServices.value = servicesResponse.value.data
+    } else {
+      customerServices.value = customerDetail.value?.services || []
     }
 
     // Fetch installation reports after we have coord map from detail
@@ -2339,6 +2408,39 @@ const fetchCustomerDetail = async () => {
     })
   } finally {
     loading.value = false
+  }
+}
+
+const submitNewService = async () => {
+  const form = newServiceForm.value
+  if (!form.service_label && !form.product_id) {
+    useCustomToast().add({
+      title: 'Validasi',
+      description: 'Isi minimal Label Lokasi atau pilih Paket Internet',
+      color: 'orange'
+    })
+    return
+  }
+
+  const payload: Record<string, string> = { user_status: 'Active' }
+  if (form.service_label) payload.service_label = form.service_label
+  if (form.product_id) payload.product_id = form.product_id
+  if (form.odp_code) payload.odp_code = form.odp_code
+  if (form.user_login) payload.user_login = form.user_login
+  if (form.ip_address) payload.ip_address = form.ip_address
+  if (form.mac_address) payload.mac_address = form.mac_address
+
+  savingService.value = true
+  try {
+    await customerAdminApi().createCustomerService(props.customerId, payload)
+    useCustomToast().add({ title: 'Berhasil', description: 'Titik layanan baru berhasil ditambahkan', color: 'green' })
+    showAddServiceForm.value = false
+    newServiceForm.value = { service_label: '', product_id: '', odp_code: '', user_login: '', ip_address: '', mac_address: '' }
+    await fetchCustomerDetail()
+  } catch (err: any) {
+    useCustomToast().add({ title: 'Gagal', description: err.message || 'Gagal menambah layanan', color: 'red' })
+  } finally {
+    savingService.value = false
   }
 }
 

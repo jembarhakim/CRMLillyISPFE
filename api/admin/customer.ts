@@ -1,5 +1,12 @@
 import type { CreateCustomerInstallationRequest, CreateCustomerRequest, UpdateCustomerRequest } from "@/types/requests/customer";
 
+const createApiError = (status: number, message: string) => {
+  const err: any = new Error(message);
+  err.status = status;
+  err.statusCode = status;
+  return err;
+};
+
 export const customerAdminApi = () => {
   const api = useApiHost();
   return {
@@ -444,6 +451,47 @@ export const customerAdminApi = () => {
       const result = await response.json().catch(() => ({}));
       if (!response.ok || result.success === false) {
         throw new Error(result.message || 'Gagal memuat riwayat isolir pelanggan');
+      }
+      return result;
+    },
+
+    getCustomerServices: async (customerId: string) => {
+      const response = await fetch(`${api}/api/admin/customer/${encodeURIComponent(customerId)}/services`, {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${useCookie("token").value}`,
+        },
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success === false) {
+        throw createApiError(response.status, result.message || 'Gagal memuat daftar layanan pelanggan');
+      }
+      return result;
+    },
+
+    createCustomerService: async (customerId: string, payload: {
+      service_label?: string;
+      product_id?: string;
+      odp_code?: string;
+      ip_address?: string;
+      mac_address?: string;
+      user_login?: string;
+      password?: string;
+      user_status?: string;
+      installation_notes?: string;
+    }) => {
+      const response = await fetch(`${api}/api/admin/customer/${encodeURIComponent(customerId)}/services`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${useCookie("token").value}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success === false) {
+        throw createApiError(response.status, result.message || 'Gagal menambah layanan pelanggan');
       }
       return result;
     },

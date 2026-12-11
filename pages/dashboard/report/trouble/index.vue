@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, computed, watch } from 'vue'
 import { ticketsApi } from '@/api/tickets'
+import TechnicianProductivityPanel from '@/components/tickets/TechnicianProductivityPanel.vue'
 import { Bar } from 'vue-chartjs'
 import {
   Chart as ChartJS,
@@ -439,6 +440,9 @@ async function sendToCS(ticket: any) {
 <template>
   <div class="space-y-6 text-gray-900 pt-4">
     <h1 class="text-2xl font-semibold text-gray-900">Laporan Gangguan</h1>
+
+    <!-- WO-08 / WO-11 Unified Technician Productivity, Export Excel/PDF & SLA Config -->
+    <TechnicianProductivityPanel class="mb-6" />
 
     <!-- Action Buttons -->
     <div class="flex justify-between items-center">
