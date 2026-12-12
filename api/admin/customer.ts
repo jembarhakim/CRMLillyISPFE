@@ -496,5 +496,21 @@ export const customerAdminApi = () => {
       return result;
     },
 
+    setLateFeeExemption: async (customerId: string, exemptLateFee: boolean) => {
+      const response = await fetch(`${api}/api/admin/customer/${encodeURIComponent(customerId)}/late-fee-exemption`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${useCookie("token").value}`,
+        },
+        body: JSON.stringify({ exempt_late_fee: exemptLateFee }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success === false) {
+        throw createApiError(response.status, result.message || 'Gagal mengubah pengecualian denda pelanggan');
+      }
+      return result;
+    },
+
   };
 };

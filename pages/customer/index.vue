@@ -1,7 +1,8 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import { formatRupiah, formatDateID } from "@/helper/customerPortal";
 import { dashboardCustomerApi } from "../../api/customer/dashboard";
+import { portalExtraCustomerApi } from "@/api/customer/portalExtra";
 import { formatDateToYMD } from "@/helper/date";
 import { useCustomToast } from "@/composables/useCustomToast";
 
@@ -54,6 +55,7 @@ const dashboardResponse = ref<DashboardResponse>({
 const deviceStatus = ref<string>('unknown');
 const isCheckingStatus = ref(false);
 const isLoading = ref(true);
+const activeOutages = ref<any[]>([]);
 const currentTime = ref(Date.now());
 let statusRefreshInterval: NodeJS.Timeout | null = null;
 let greetingRefreshInterval: ReturnType<typeof setInterval> | null = null;
@@ -102,6 +104,12 @@ onMounted(async () => {
 
   try {
     await getData();
+    try {
+      const outRes = await portalExtraCustomerApi().getActiveOutages();
+      activeOutages.value = Array.isArray(outRes?.data) ? outRes.data : [];
+    } catch {
+      activeOutages.value = [];
+    }
     if (dashboardResponse.value.network_device?.mac_address) {
       statusRefreshInterval = setInterval(() => checkDeviceStatus(), 30000);
     }
@@ -251,6 +259,26 @@ const lastInvoiceDateText = computed(() =>
               <span class="truncate max-w-[260px] font-medium">{{ customerAddressText }}</span>
             </div>
           </header>
+
+          <!-- NET-09: Banner Gangguan Massal + ETA Perbaikan -->
+          <div v-if="activeOutages.length > 0" class="space-y-2">
+            <div
+              v-for="outage in activeOutages"
+              :key="outage.id"
+              class="rounded-2xl border border-red-300 bg-gradient-to-r from-red-50 to-amber-50 p-4 shadow-sm"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 text-red-800 font-bold text-sm">
+                  <LucideIcon name="alert-triangle" :size="18" />
+                  <span>Pemberitahuan Gangguan Jaringan: {{ outage.title }}</span>
+                </div>
+                <span class="rounded-full bg-red-600 text-white px-3 py-0.5 text-[11px] font-bold">
+                  ETA: {{ outage.eta_at ? new Date(outage.eta_at).toLocaleString('id-ID') : 'Sedang Diperkirakan' }}
+                </span>
+              </div>
+              <p v-if="outage.public_message" class="mt-1.5 text-xs text-red-900">{{ outage.public_message }}</p>
+            </div>
+          </div>
 
           <!-- ===== 4 KOTAK PATEN ATAS ===== -->
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch">

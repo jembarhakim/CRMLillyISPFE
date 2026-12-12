@@ -879,6 +879,29 @@ class="bg-white border border-gray-200 rounded-lg p-6"
               </div>
             </div>
 
+            <!-- PAY-04: Pengecualian Denda Keterlambatan -->
+            <div class="bg-white border border-gray-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h4 class="text-sm font-semibold text-gray-900">Bebas Denda Keterlambatan (PAY-04)</h4>
+                <p class="text-xs text-gray-500">Jika aktif, pelanggan ini dikecualikan dari perhitungan denda keterlambatan tagihan.</p>
+              </div>
+              <label class="inline-flex items-center gap-2 text-xs font-semibold text-gray-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  :checked="!!customerDetail?.customer?.exempt_late_fee"
+                  :disabled="updatingLateFeeExempt"
+                  @change="toggleLateFeeExemption(($event.target as HTMLInputElement).checked)"
+                />
+                Kecualikan dari Denda
+              </label>
+            </div>
+
+            <!-- NET-06: Grafik Tren Redaman Optik ONU -->
+            <OpticalSignalCard v-if="props.customerId" :customer-id="props.customerId" />
+
+            <!-- NET-10: Grafik Pemakaian Bandwidth MRTG -->
+            <BandwidthMrtgChart v-if="props.customerId" mode="admin" :customer-id="props.customerId" />
+
             <!-- Customer Status -->
             <div class="bg-white border border-gray-200 rounded-lg p-6">
               <h3 class="text-lg font-semibold text-gray-900 mb-4">Status Akun Pelanggan</h3>
@@ -1266,6 +1289,8 @@ import { customerAdminApi } from '@/api/admin/customer'
 import { formatIDR } from '@/helper/currency'
 import LoadingComponent from '@/components/LoadingComponent.vue'
 import LucideIcon from '@/components/LucideIcon.vue'
+import OpticalSignalCard from '@/components/monitoring/OpticalSignalCard.vue'
+import BandwidthMrtgChart from '@/components/monitoring/BandwidthMrtgChart.vue'
 import { useCustomToast } from '@/composables/useCustomToast'
 import { useApiHost } from '@/composables/useApiHost'
 import { useRolePermissions } from '@/composables/useRolePermissions'
@@ -1286,6 +1311,23 @@ const newServiceForm = ref({
   ip_address: '',
   mac_address: ''
 })
+
+const updatingLateFeeExempt = ref(false)
+async function toggleLateFeeExemption(nextVal: boolean) {
+  if (!props.customerId) return
+  updatingLateFeeExempt.value = true
+  try {
+    await customerAdminApi().setLateFeeExemption(props.customerId, nextVal)
+    if (customerDetail.value?.customer) {
+      customerDetail.value.customer.exempt_late_fee = nextVal
+    }
+    useCustomToast().success('Status pengecualian denda diperbarui')
+  } catch (err: any) {
+    useCustomToast().error('Gagal memperbarui pengecualian denda', err?.message)
+  } finally {
+    updatingLateFeeExempt.value = false
+  }
+}
 
 const props = defineProps<Props>()
 const emit = defineEmits(['close'])

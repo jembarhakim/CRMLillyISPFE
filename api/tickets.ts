@@ -226,5 +226,21 @@ export const ticketsApi = () => {
     upsertSLAConfig: (body: { id?: string; classification_id: string; priority: string; target_hours: number; escalate_before_minutes?: number; is_active?: boolean }) =>
       $fetch(`${base}/api/tickets/sla-configs`, { method: 'PUT', body, headers: authHeader() }),
     triggerSLACheck: () => $fetch(`${base}/api/tickets/sla/check`, { method: 'POST', headers: authHeader() }),
+    getMapMarkers: (opts?: { wo_stage?: string; technician_id?: string }) => {
+      const params = new URLSearchParams();
+      if (opts?.wo_stage) params.append('wo_stage', opts.wo_stage);
+      if (opts?.technician_id) params.append('technician_id', opts.technician_id);
+      const qs = params.toString();
+      return $fetch(`${base}/api/tickets/map-markers${qs ? `?${qs}` : ''}`, { headers: authHeader() });
+    },
+    getCalendar: (opts?: { start?: string; end?: string; technician_id?: string; wo_stage?: string }) => {
+      const params = new URLSearchParams();
+      if (opts?.start) params.append('start', opts.start);
+      if (opts?.end) params.append('end', opts.end);
+      if (opts?.technician_id) params.append('technician_id', opts.technician_id);
+      if (opts?.wo_stage) params.append('wo_stage', opts.wo_stage);
+      const qs = params.toString();
+      return $fetch(`${base}/api/tickets/calendar${qs ? `?${qs}` : ''}`, { headers: authHeader() });
+    },
   }
 }

@@ -286,6 +286,34 @@ export const MAIN_MENU: MenuItem[] = [
     description: 'Riwayat append-only perubahan data sistem'
   },
   {
+    label: 'Topologi & ODP',
+    icon: 'heroicons:share',
+    link: '/dashboard/topology',
+    roles: [ROLES.SUPERADMIN, ROLES.NOC, ROLES.TECHNICIAN, ROLES.CUSTOMER_SERVICE, ROLES.MANAJEMEN],
+    description: 'Pohon topologi Server-OLT-ODC-ODP, kapasitas port ODP & redaman optik'
+  },
+  {
+    label: 'Insiden Massal',
+    icon: 'heroicons:exclamation-triangle',
+    link: '/dashboard/incidents',
+    roles: [ROLES.SUPERADMIN, ROLES.NOC, ROLES.CUSTOMER_SERVICE, ROLES.MANAJEMEN, ROLES.TECHNICIAN],
+    description: 'Deteksi gangguan massal, broadcast pelanggan & input ETA'
+  },
+  {
+    label: 'Dashboard Eksekutif',
+    icon: 'heroicons:presentation-chart-line',
+    link: '/dashboard/executive',
+    roles: [ROLES.SUPERADMIN, ROLES.MANAJEMEN, ROLES.FINANCE],
+    description: 'KPI bisnis ISP: MRR, ARPU, Churn Rate & breakdown Area/OLT'
+  },
+  {
+    label: 'Pusat Bantuan FAQ',
+    icon: 'heroicons:question-mark-circle',
+    link: '/dashboard/faq',
+    roles: [ROLES.SUPERADMIN, ROLES.CUSTOMER_SERVICE, ROLES.NOC, ROLES.MANAJEMEN],
+    description: 'Manajemen artikel FAQ & panduan asisten mandiri pelanggan'
+  },
+  {
     label: 'User Management',
     icon: 'heroicons:users',
     link: '/dashboard/user-management',

@@ -246,5 +246,38 @@ export const dashboardAdminApi = () => {
       }
       return response.json();
     },
+
+    getWarRoom: async () => {
+      const response = await fetch(`${api}/api/admin/dashboard/war-room`, {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${useCookie("token").value}`,
+        },
+      });
+      if (!response.ok) {
+        throw await createHttpError(response, 'Failed to load operational war room');
+      }
+      return response.json();
+    },
+
+    getExecutiveKpi: async (params?: { months?: number; area_id?: string; olt_id?: string }) => {
+      const qs = new URLSearchParams();
+      if (params?.months) qs.append('months', String(params.months));
+      if (params?.area_id) qs.append('area_id', params.area_id);
+      if (params?.olt_id) qs.append('olt_id', params.olt_id);
+      const q = qs.toString();
+      const response = await fetch(`${api}/api/admin/dashboard/executive-kpi${q ? `?${q}` : ''}`, {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${useCookie("token").value}`,
+        },
+      });
+      if (!response.ok) {
+        throw await createHttpError(response, 'Failed to load executive KPI');
+      }
+      return response.json();
+    },
   };
 };

@@ -55,7 +55,21 @@ const customerGrowth = ref<any>({});
 const revenueChart = ref<any>({});
 const expensesChart = ref<any>({});
 const unpaidCustomersChart = ref<any>({});
+// Unpaid customers list (existing)
 const unpaidCustomersList = ref<any[]>([]);
+
+// DSH-01: Operational War Room live telemetry
+const warRoom = ref<any>(null);
+const warRoomAutoRefresh = ref(true);
+let warRoomTimer: ReturnType<typeof setInterval> | null = null;
+async function loadWarRoom() {
+  try {
+    const res = await dashboardAdminApi().getWarRoom();
+    warRoom.value = res?.data || null;
+  } catch {
+    // ignore background error
+  }
+}
 
 // Modal state for accumulation editing
 const showAccumulationModal = ref(false);
@@ -626,7 +640,17 @@ onMounted(async () => {
   document.addEventListener('keydown', handleKeydown)
 })
 
-onUnmounted(() => { document.removeEventListener('keydown', handleKeydown) })
+onMounted(async () => {
+  void loadWarRoom()
+  warRoomTimer = setInterval(() => {
+    if (warRoomAutoRefresh.value) void loadWarRoom()
+  }, 30000)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('keydown', handleKeydown)
+  if (warRoomTimer) clearInterval(warRoomTimer)
+})
 watch([filterType, selectedMonth, selectedYear, customDateFrom, customDateTo], async () => { await applyDateFilter() })
 watch([useYearRange, yearStart, yearEnd], async () => { if (useYearRange.value) { await applyDateFilter() } })
 </script>
@@ -650,6 +674,66 @@ watch([useYearRange, yearStart, yearEnd], async () => { if (useYearRange.value) 
         </button>
       </template>
     </AdminPageHeader>
+
+    <!-- DSH-01: WAR ROOM OPERASIONAL TERPADU -->
+    <div v-if="warRoom" class="rounded-2xl border border-rose-200 bg-gradient-to-r from-slate-900 via-slate-800 to-rose-950 p-4 text-white shadow-md">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <p class="text-[11px] uppercase tracking-wider text-rose-300 font-bold">War Room Operasional Real-Time</p>
+          <h2 class="text-sm sm:text-base font-bold">Pantauan WO Hari Ini, Perangkat Jaringan, Insiden Massal & PSB</h2>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer bg-white/10 px-2.5 py-1 rounded-lg">
+            <input v-model="warRoomAutoRefresh" type="checkbox" class="rounded" />
+            Auto-Refresh (30s)
+          </label>
+          <button type="button" class="rounded-lg bg-white/15 px-2.5 py-1 hover:bg-white/25" @click="loadWarRoom">
+            Refresh War Room
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+        <NuxtLink to="/dashboard/tickets" class="rounded-xl bg-white/10 p-3 hover:bg-white/15 transition">
+          <p class="text-slate-300">WO Hari Ini</p>
+          <p class="text-lg font-extrabold mt-0.5">{{ warRoom.wo_today?.completed || 0 }} / {{ warRoom.wo_today?.total || 0 }}</p>
+          <p class="text-[11px] text-amber-300">Tertunda: {{ warRoom.wo_today?.pending || 0 }} • SLA Telat: {{ warRoom.wo_today?.overdue_sla || 0 }}</p>
+        </NuxtLink>
+        <NuxtLink to="/dashboard/mikrotik" class="rounded-xl bg-white/10 p-3 hover:bg-white/15 transition">
+          <p class="text-slate-300">Perangkat Jaringan</p>
+          <p class="text-lg font-extrabold mt-0.5" :class="(warRoom.network_health?.down || 0) > 0 ? 'text-rose-300' : 'text-emerald-300'">
+            {{ warRoom.network_health?.down || 0 }} Down
+          </p>
+          <p class="text-[11px] text-slate-300">Total {{ warRoom.network_health?.total_devices || 0 }} • Up {{ warRoom.network_health?.up || 0 }}</p>
+        </NuxtLink>
+        <NuxtLink to="/dashboard/incidents" class="rounded-xl bg-white/10 p-3 hover:bg-white/15 transition">
+          <p class="text-slate-300">Insiden Massal</p>
+          <p class="text-lg font-extrabold mt-0.5" :class="(warRoom.mass_incidents?.active_count || 0) > 0 ? 'text-rose-300' : 'text-emerald-300'">
+            {{ warRoom.mass_incidents?.active_count || 0 }} Aktif
+          </p>
+          <p class="text-[11px] text-slate-300">Terdampak: {{ warRoom.mass_incidents?.affected_customers || 0 }} node/plg</p>
+        </NuxtLink>
+        <NuxtLink to="/dashboard/topology" class="rounded-xl bg-white/10 p-3 hover:bg-white/15 transition">
+          <p class="text-slate-300">Redaman Optik ONU</p>
+          <p class="text-lg font-extrabold mt-0.5" :class="(warRoom.optical_health?.critical_count || 0) > 0 ? 'text-rose-300' : 'text-emerald-300'">
+            {{ warRoom.optical_health?.critical_count || 0 }} Kritis
+          </p>
+          <p class="text-[11px] text-amber-300">Warning: {{ warRoom.optical_health?.warning_count || 0 }}</p>
+        </NuxtLink>
+        <div class="rounded-xl bg-white/10 p-3">
+          <p class="text-slate-300">PSB Bulan Ini ({{ warRoom.psb_achievement?.month }})</p>
+          <p class="text-lg font-extrabold mt-0.5 text-emerald-300">{{ warRoom.psb_achievement?.completed_psb || 0 }} Selesai</p>
+          <p class="text-[11px] text-slate-300">Antrean: {{ warRoom.psb_achievement?.pending_psb || 0 }}</p>
+        </div>
+        <NuxtLink to="/dashboard/asset/stock-transfer" class="rounded-xl bg-white/10 p-3 hover:bg-white/15 transition">
+          <p class="text-slate-300">Stok Minimum</p>
+          <p class="text-lg font-extrabold mt-0.5" :class="(warRoom.low_stock_count || 0) > 0 ? 'text-amber-300' : 'text-emerald-300'">
+            {{ warRoom.low_stock_count || 0 }} Item
+          </p>
+          <p class="text-[11px] text-slate-300">Perlu pengadaan</p>
+        </NuxtLink>
+      </div>
+    </div>
 
     <!-- ===== 2. STAT CARDS (Gaya Kartu WA Notification + Font Nominal Utuh) ===== -->
     <section aria-label="Ringkasan statistik utama" class="space-y-3">

@@ -170,6 +170,37 @@ export const itemsTransactionAdminApi = () => {
       }
       return payload;
     },
+
+    getReorderList: async (includeHealthy = false) => {
+      const q = includeHealthy ? '?include_healthy=true' : '';
+      const response = await fetch(`${api}/api/admin/items-transaction/stock/reorder-list${q}`, {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${useCookie("token").value}`,
+        },
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload?.success === false) {
+        throw new Error(payload?.message || 'Gagal memuat daftar pengadaan stok');
+      }
+      return payload;
+    },
+
+    checkLowStockAlerts: async () => {
+      const response = await fetch(`${api}/api/admin/items-transaction/stock/check-low-alerts`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${useCookie("token").value}`,
+        },
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload?.success === false) {
+        throw new Error(payload?.message || 'Gagal menjalankan pengecekan alert stok minimum');
+      }
+      return payload;
+    },
   };
 };
 

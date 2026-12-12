@@ -21,7 +21,7 @@ const catalogApi = itemsCatalogAdminApi()
 const userApi = userManagementAdminApi()
 const toast = useCustomToast()
 
-const activeTab = ref<'balance' | 'transfer' | 'mutations'>('balance')
+const activeTab = ref<'balance' | 'transfer' | 'mutations' | 'reorder'>('balance')
 
 const itemsCatalog = ref<any[]>([])
 const technicians = ref<any[]>([])
@@ -47,6 +47,34 @@ const submittingTransfer = ref(false)
 const mutations = ref<any[]>([])
 const mutHolderFilter = ref('')
 const mutKindFilter = ref('')
+const reorderSummary = ref<any>({ total_items_tracked: 0, need_reorder_count: 0, out_of_stock_count: 0, critical_count: 0, items: [] })
+const loadingReorder = ref(false)
+const checkingAlerts = ref(false)
+
+async function loadReorderList() {
+  loadingReorder.value = true
+  try {
+    const res = await txApi.getReorderList(false)
+    reorderSummary.value = res?.data || reorderSummary.value
+  } catch {
+    // ignore
+  } finally {
+    loadingReorder.value = false
+  }
+}
+
+async function triggerLowStockAlert() {
+  checkingAlerts.value = true
+  try {
+    const res = await txApi.checkLowStockAlerts()
+    toast.add({ title: 'Pengecekan Selesai', description: `${res?.data?.alerted_count || 0} notifikasi stok minimum diproses`, color: 'green' })
+    await loadReorderList()
+  } catch (err: any) {
+    toast.add({ title: 'Gagal', description: err?.message || 'Gagal memproses alert stok', color: 'red' })
+  } finally {
+    checkingAlerts.value = false
+  }
+}
 const mutDateFrom = ref('')
 const mutDateTo = ref('')
 const loadingMutations = ref(false)
@@ -159,7 +187,7 @@ const submitTransfer = async () => {
 
 onMounted(async () => {
   await loadReferenceData()
-  await Promise.all([loadBalances(), loadMutations()])
+  await Promise.all([loadBalances(), loadMutations(), loadReorderList()])
 })
 </script>
 
@@ -199,6 +227,14 @@ onMounted(async () => {
           :class="activeTab === 'mutations' ? 'bg-blue-600 text-white' : 'bg-white border border-gray-200 text-gray-700'"
         >
           Riwayat Mutasi ({{ mutations.length }})
+        </button>
+        <button
+          type="button"
+          @click="activeTab = 'reorder'"
+          class="px-4 py-2 text-sm font-medium rounded-lg flex items-center gap-1.5"
+          :class="activeTab === 'reorder' ? 'bg-red-600 text-white' : 'bg-white border border-red-200 text-red-700'"
+        >
+          Daftar Pengadaan (Stok Min: {{ reorderSummary.need_reorder_count || 0 }})
         </button>
       </div>
 
@@ -402,6 +438,52 @@ onMounted(async () => {
               </tr>
               <tr v-if="!loadingMutations && mutations.length === 0">
                 <td colspan="8" class="px-4 py-8 text-center text-gray-500">Belum ada riwayat mutasi stok.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 4: REORDER LIST (INV-04) -->
+      <div v-if="activeTab === 'reorder'" class="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="font-bold text-gray-900">Daftar Pengadaan & Peringatan Stok Minimum</h3>
+            <p class="text-xs text-gray-500">Barang di bawah batas minimum_stock beserta saran jumlah pembelian.</p>
+          </div>
+          <div class="flex gap-2">
+            <UButton size="xs" color="gray" variant="soft" :loading="loadingReorder" @click="loadReorderList">Muat Ulang</UButton>
+            <UButton size="xs" color="red" :loading="checkingAlerts" @click="triggerLowStockAlert">Kirim Alert Stok Minimum</UButton>
+          </div>
+        </div>
+        <div class="overflow-x-auto border rounded-lg">
+          <table class="min-w-full text-sm text-left">
+            <thead class="bg-gray-50 text-gray-600 text-xs">
+              <tr>
+                <th class="px-4 py-2.5">Nama Barang</th>
+                <th class="px-4 py-2.5 text-right">Stok Saat Ini</th>
+                <th class="px-4 py-2.5 text-right">Minimum Stok</th>
+                <th class="px-4 py-2.5 text-right">Saran Order</th>
+                <th class="px-4 py-2.5">Status</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y">
+              <tr v-if="!loadingReorder && (reorderSummary.items || []).length === 0">
+                <td colspan="5" class="px-4 py-8 text-center text-gray-500">Semua item dengan minimum_stock berada di atas batas minimum.</td>
+              </tr>
+              <tr v-for="it in (reorderSummary.items || [])" :key="it.item_id">
+                <td class="px-4 py-2.5 font-medium text-gray-900">{{ it.name }} <span class="text-xs text-gray-400">({{ it.default_unit }})</span></td>
+                <td class="px-4 py-2.5 text-right font-bold text-red-700">{{ it.current_stock }}</td>
+                <td class="px-4 py-2.5 text-right">{{ it.minimum_stock }}</td>
+                <td class="px-4 py-2.5 text-right font-semibold text-indigo-700">+{{ it.suggested_order_qty }}</td>
+                <td class="px-4 py-2.5">
+                  <span
+                    class="px-2 py-0.5 rounded-full text-xs font-bold uppercase"
+                    :class="it.severity === 'out_of_stock' ? 'bg-red-100 text-red-800' : it.severity === 'critical' ? 'bg-orange-100 text-orange-800' : 'bg-amber-100 text-amber-800'"
+                  >
+                    {{ it.severity }}
+                  </span>
+                </td>
               </tr>
             </tbody>
           </table>

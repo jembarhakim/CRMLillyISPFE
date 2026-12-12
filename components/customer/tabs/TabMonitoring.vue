@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useWebSocket } from '@/composables/useWebSocket'
 import { monitoringCustomerApi, type CustomerMonitoringEvent } from '@/api/customer/monitoring'
 import { dashboardCustomerApi } from '@/api/customer/dashboard'
+import BandwidthMrtgChart from '@/components/monitoring/BandwidthMrtgChart.vue'
 
 interface CustomerWithStatus {
     id: string; name: string; email: string; ip_address: string; mac_address: string; status: string; last_seen: string | Date;
@@ -345,6 +346,9 @@ onUnmounted(() => {
         <!--  -->        </div>
             </div>
         </div>
+
+        <!-- NET-10: Grafik MRTG Pemakaian Bandwidth Pelanggan -->
+        <BandwidthMrtgChart mode="customer" />
     </div>
 </template>
 

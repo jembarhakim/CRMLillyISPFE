@@ -186,6 +186,28 @@
           <input v-model="showCableRoutes" type="checkbox" class="rounded border-gray-300 text-blue-600" />
           Tampilkan Jalur Kabel FO
         </label>
+        <label class="flex cursor-pointer items-center gap-2 py-1 text-xs font-medium text-gray-700">
+          <input v-model="showOutages" type="checkbox" class="rounded border-gray-300 text-red-600" />
+          Zona Insiden Massal
+        </label>
+        <label class="flex cursor-pointer items-center gap-2 py-1 text-xs font-medium text-gray-700">
+          <input v-model="showActiveWOs" type="checkbox" class="rounded border-gray-300 text-amber-600" />
+          WO Aktif ({{ woMarkers.length }})
+        </label>
+        <div class="mt-2 pt-2 border-t border-gray-200">
+          <button
+            type="button"
+            class="w-full rounded px-2 py-1 text-xs font-semibold transition-colors"
+            :class="isDrawingLink ? 'bg-red-600 text-white' : 'bg-indigo-600 text-white hover:bg-indigo-700'"
+            @click="toggleDrawLinkMode"
+          >
+            {{ isDrawingLink ? `Mode Gambar FO (${drawnPoints.length} titik)` : '+ Gambar Jalur FO' }}
+          </button>
+          <div v-if="isDrawingLink" class="mt-1.5 flex gap-1">
+            <button type="button" class="flex-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-50" :disabled="drawnPoints.length < 2" @click="isLinkModalOpen = true">Simpan</button>
+            <button type="button" class="rounded bg-gray-200 px-2 py-1 text-[11px] font-semibold text-gray-700" @click="drawnPoints = []">Reset</button>
+          </div>
+        </div>
       </div>
       <ClientOnly>
         <LMap 
@@ -240,11 +262,58 @@
             :icon="getTopologyNodeIcon(node)"
             :draggable="false"
           >
-            <LPopup :options="{ maxWidth: 220 }">
+            <LPopup :options="{ maxWidth: 240 }">
               <div class="text-sm">
                 <p class="font-bold text-base mb-1">{{ node.name }}</p>
-                <p class="m-0">Tipe: {{ String(node.type).toUpperCase() }}</p>
-                <p class="m-0">Status: {{ node.status || 'up' }}</p>
+                <p class="m-0">Tipe: {{ String(node.node_type || node.type || 'node').toUpperCase() }}</p>
+                <p v-if="node.total_ports > 0" class="m-0">Kapasitas: {{ node.used_ports }}/{{ node.total_ports }} (Sisa {{ node.available_ports }})</p>
+                <p class="m-0">Status: {{ node.status || 'active' }}</p>
+              </div>
+            </LPopup>
+          </LMarker>
+
+          <!-- In-progress FO cable drawing preview (NET-03) -->
+          <LPolyline
+            v-if="isDrawingLink && drawnPoints.length >= 2"
+            :lat-lngs="drawnPoints"
+            color="#9333ea"
+            :weight="4"
+            :opacity="0.9"
+          />
+
+          <!-- Red Mass Incident Outage Zones (NET-09) -->
+          <LCircle
+            v-for="outage in visibleOutages"
+            :key="`outage-${outage.id}`"
+            :lat-lng="[Number(outage.center_lat), Number(outage.center_lng)]"
+            :radius="Number(outage.radius_meters || 400)"
+            color="#dc2626"
+            fill-color="#ef4444"
+            :fill-opacity="0.22"
+          >
+            <LPopup :options="{ maxWidth: 260 }">
+              <div class="text-sm">
+                <p class="font-bold text-red-700 mb-1">Gangguan Massal: {{ outage.title }}</p>
+                <p class="m-0">Terdampak: {{ outage.affected_count }} node/pelanggan</p>
+                <p class="m-0">ETA: {{ outage.eta_at ? new Date(outage.eta_at).toLocaleString('id-ID') : 'Sedang diperkirakan' }}</p>
+              </div>
+            </LPopup>
+          </LCircle>
+
+          <!-- Active WO Markers (WO-10) -->
+          <LMarker
+            v-for="wo in visibleWOMarkers"
+            :key="`wo-${wo.id}`"
+            :lat-lng="[Number(wo.latitude), Number(wo.longitude)]"
+            :icon="getWOMarkerIcon(wo)"
+            :draggable="false"
+          >
+            <LPopup :options="{ maxWidth: 250 }">
+              <div class="text-sm">
+                <p class="font-bold text-base mb-1">WO #{{ wo.id }} - {{ wo.title }}</p>
+                <p class="m-0">Pelanggan: {{ wo.customer_name }}</p>
+                <p class="m-0">Stage: {{ wo.wo_stage }} ({{ wo.priority }})</p>
+                <p class="m-0">Teknisi: {{ wo.technician_name || 'Belum ditugaskan' }}</p>
               </div>
             </LPopup>
           </LMarker>
@@ -552,6 +621,36 @@
       </div>
     </div>
   </UModal>
+
+  <!-- NET-03: Modal Simpan Jalur Kabel FO -->
+  <UModal v-model="isLinkModalOpen">
+    <div class="p-6 space-y-3">
+      <h3 class="text-lg font-semibold text-gray-900">Simpan Jalur Kabel FO</h3>
+      <p class="text-xs text-gray-500">Total titik digambar: {{ drawnPoints.length }} titik.</p>
+      <div>
+        <label class="block text-xs font-medium text-gray-700 mb-1">Nama Jalur Kabel</label>
+        <UInput v-model="linkForm.name" placeholder="Feeder OLT-01 ke ODC-Turen" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-gray-700 mb-1">Tipe Kabel</label>
+          <select v-model="linkForm.link_type" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
+            <option value="backbone">Backbone (Merah)</option>
+            <option value="distribution">Distribution (Biru)</option>
+            <option value="dropcore">Dropcore (Hijau)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-700 mb-1">Jumlah Core</label>
+          <UInput v-model.number="linkForm.core_count" type="number" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <UButton color="gray" variant="ghost" @click="isLinkModalOpen = false">Batal</UButton>
+        <UButton color="primary" :loading="isSavingLink" @click="saveDrawnLink">Simpan Jalur FO</UButton>
+      </div>
+    </div>
+  </UModal>
 </template>
 
 <script setup lang="ts">
@@ -561,6 +660,8 @@ import { customerAdminApi } from '@/api/admin/customer'
 import { dudeDeviceAdminApi } from '@/api/admin/dude-device'
 import { networkDeviceAdminApi } from '@/api/admin/network-device'
 import { areaAdminApi } from '@/api/admin/area'
+import { topologyAdminApi } from '@/api/admin/topology'
+import { ticketsApi } from '@/api/tickets'
 import { useNotification } from '@/composables/useNotification'
 import { useNetworkSocket, type NetworkDeviceStatus } from '@/composables/useNetworkSocket'
 import LucideIcon from '@/components/LucideIcon.vue'
@@ -582,6 +683,15 @@ const pppoeSessions = ref<any[]>([])
 const showCustomers = ref(true)
 const showTopologyNodes = ref(true)
 const showCableRoutes = ref(true)
+const showOutages = ref(true)
+const showActiveWOs = ref(true)
+const outageZones = ref<any[]>([])
+const woMarkers = ref<any[]>([])
+const isDrawingLink = ref(false)
+const isLinkModalOpen = ref(false)
+const isSavingLink = ref(false)
+const drawnPoints = ref<[number, number][]>([])
+const linkForm = ref({ name: '', link_type: 'distribution', core_count: 12 })
 const mapBaseLayer = ref<'streets' | 'satellite'>('streets')
 
 // ONT status map keyed by customer id.
@@ -755,8 +865,32 @@ const fetchData = async () => {
 
     cableRoutes.value = []
     topologyNodes.value = []
+    outageZones.value = []
+    woMarkers.value = []
     pppoeSessions.value = []
     ontStatuses.value = new Map()
+
+    try {
+      const [overlayRes, woRes] = await Promise.all([
+        topologyAdminApi().getMapOverlay(),
+        ticketsApi().getMapMarkers(),
+      ])
+      const ov = overlayRes?.data || {}
+      topologyNodes.value = Array.isArray(ov.nodes) ? ov.nodes : []
+      cableRoutes.value = Array.isArray(ov.links)
+        ? ov.links.map((l: any) => ({
+            ...l,
+            cable_type: l.link_type,
+            total_core: l.core_count,
+            used_core: 0,
+            geometry: l.coordinates || [],
+          }))
+        : []
+      outageZones.value = Array.isArray(ov.outages) ? ov.outages : []
+      woMarkers.value = Array.isArray((woRes as any)?.data) ? (woRes as any).data : []
+    } catch {
+      // keep map functional if overlay fails
+    }
 
     if (optionalFailures.length > 0) {
       notification.error('Sebagian data peta gagal dimuat', optionalFailures.join('; '))
@@ -1075,6 +1209,58 @@ const visibleTopologyNodes = computed(() => showTopologyNodes.value
       Number.isFinite(Number(node.latitude)) && Number.isFinite(Number(node.longitude)))
   : [])
 
+const visibleOutages = computed(() => showOutages.value
+  ? outageZones.value.filter((o) => Number.isFinite(Number(o.center_lat)) && Number.isFinite(Number(o.center_lng)))
+  : [])
+
+const visibleWOMarkers = computed(() => showActiveWOs.value
+  ? woMarkers.value.filter((w) => Number.isFinite(Number(w.latitude)) && Number.isFinite(Number(w.longitude)))
+  : [])
+
+const toggleDrawLinkMode = () => {
+  isDrawingLink.value = !isDrawingLink.value
+  if (!isDrawingLink.value) drawnPoints.value = []
+}
+
+const saveDrawnLink = async () => {
+  if (drawnPoints.value.length < 2 || !linkForm.value.name.trim()) return
+  isSavingLink.value = true
+  try {
+    await topologyAdminApi().createLink({
+      name: linkForm.value.name.trim(),
+      link_type: linkForm.value.link_type,
+      core_count: Number(linkForm.value.core_count || 12),
+      coordinates: drawnPoints.value,
+    })
+    notification.success('Jalur FO Tersimpan', `Jalur ${linkForm.value.name} berhasil ditambahkan`)
+    isLinkModalOpen.value = false
+    isDrawingLink.value = false
+    drawnPoints.value = []
+    linkForm.value.name = ''
+    const overlayRes = await topologyAdminApi().getMapOverlay()
+    const ov = overlayRes?.data || {}
+    cableRoutes.value = Array.isArray(ov.links)
+      ? ov.links.map((l: any) => ({ ...l, cable_type: l.link_type, total_core: l.core_count, used_core: 0, geometry: l.coordinates || [] }))
+      : []
+  } catch (err: any) {
+    notification.error('Gagal Menyimpan Jalur FO', err?.message || 'Terjadi kesalahan')
+  } finally {
+    isSavingLink.value = false
+  }
+}
+
+const getWOMarkerIcon = (wo: any) => {
+  if (!leaflet.value) return undefined
+  const color = wo.marker_color || '#f59e0b'
+  return leaflet.value.divIcon({
+    className: 'custom-marker',
+    html: `<div style="background:${color};width:26px;height:26px;border-radius:6px;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:white;font-size:10px;font-weight:bold">WO</div>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+    popupAnchor: [0, -13]
+  })
+}
+
 const getCableColor = (type: string) => {
   const normalized = String(type || '').toLowerCase()
   if (normalized === 'backbone') return '#ef4444'
@@ -1098,11 +1284,19 @@ const formatCableType = (type: string) => {
 
 const getTopologyNodeIcon = (node: any) => {
   if (!leaflet.value) return undefined
-  const type = String(node.type || '').toLowerCase()
-  const color = type === 'odp' ? '#2563eb' : '#7c3aed'
+  const type = String(node.node_type || node.type || 'odp').toLowerCase()
+  let color = '#2563eb'
+  if (type === 'odp') {
+    if (node.capacity_color === 'red') color = '#dc2626'
+    else if (node.capacity_color === 'yellow') color = '#d97706'
+    else color = '#16a34a'
+  } else if (type === 'olt' || type === 'server') {
+    color = '#7c3aed'
+  }
+  const badgeChar = type === 'odp' ? 'O' : type === 'odc' ? 'C' : 'N'
   return leaflet.value.divIcon({
     className: 'custom-marker',
-    html: `<div style="background:${color};width:28px;height:28px;border-radius:${type === 'odp' ? '50%' : '5px'};border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;color:white;font-size:11px;font-weight:bold">${type === 'odp' ? 'O' : 'D'}</div>`,
+    html: `<div style="background:${color};width:28px;height:28px;border-radius:${type === 'odp' ? '50%' : '5px'};border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;color:white;font-size:11px;font-weight:bold">${badgeChar}</div>`,
     iconSize: [28, 28],
     iconAnchor: [14, 14],
     popupAnchor: [0, -14]
@@ -1238,6 +1432,10 @@ const startPickingDudeLocation = () => {
 }
 
 const handleMapClick = (event: any) => {
+  if (isDrawingLink.value && event?.latlng) {
+    drawnPoints.value = [...drawnPoints.value, [Number(event.latlng.lat), Number(event.latlng.lng)]]
+    return
+  }
   if (!isPickingDudeLocation.value || !event?.latlng) return
   dudeForm.value.latitude = Number(event.latlng.lat)
   dudeForm.value.longitude = Number(event.latlng.lng)

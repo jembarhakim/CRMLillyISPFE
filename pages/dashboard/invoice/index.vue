@@ -1495,6 +1495,74 @@ async function printAllUnpaidInvoices() {
     printing.value = false;
   }
 }
+
+// PAY-04: Konfigurasi & Simulasi Denda Keterlambatan
+const showLateFeeModal = ref(false);
+const lateFeeLoading = ref(false);
+const lateFeeRunning = ref(false);
+const lateFeePreview = ref<any>(null);
+const lateFeeForm = ref({
+  fee_type: 'fixed' as 'fixed' | 'percent',
+  fee_value: 10000,
+  grace_days: 3,
+  max_fee: 50000,
+  per_day: false,
+  is_active: false,
+});
+
+async function openLateFeeModal() {
+  showLateFeeModal.value = true;
+  lateFeeLoading.value = true;
+  lateFeePreview.value = null;
+  try {
+    const res = await invoiceAdminApi().getLateFeeConfig();
+    if (res?.data) {
+      lateFeeForm.value = {
+        fee_type: (res.data.fee_type || 'fixed') as 'fixed' | 'percent',
+        fee_value: Number(res.data.fee_value || 0),
+        grace_days: Number(res.data.grace_days || 0),
+        max_fee: Number(res.data.max_fee || 0),
+        per_day: !!res.data.per_day,
+        is_active: !!res.data.is_active,
+      };
+    }
+  } catch (err: any) {
+    notification.error('Gagal', err?.message || 'Gagal memuat konfigurasi denda');
+  } finally {
+    lateFeeLoading.value = false;
+  }
+}
+
+async function saveLateFeeConfig() {
+  lateFeeLoading.value = true;
+  try {
+    await invoiceAdminApi().updateLateFeeConfig(lateFeeForm.value);
+    notification.success('Berhasil', 'Konfigurasi denda keterlambatan diperbarui');
+  } catch (err: any) {
+    notification.error('Gagal', err?.message || 'Gagal menyimpan konfigurasi denda');
+  } finally {
+    lateFeeLoading.value = false;
+  }
+}
+
+async function runLateFeeJob(dryRun: boolean) {
+  lateFeeRunning.value = true;
+  try {
+    const res = await invoiceAdminApi().runLateFee({ dry_run: dryRun, force: true });
+    lateFeePreview.value = res?.data || null;
+    notification.success(
+      dryRun ? 'Simulasi Denda Selesai' : 'Denda Diterapkan',
+      `${res?.data?.applied_count || 0} tagihan diproses (Total ${currency.formatIDR(res?.data?.total_fee_amount || 0)})`
+    );
+    if (!dryRun) {
+      await getData();
+    }
+  } catch (err: any) {
+    notification.error('Gagal', err?.message || 'Gagal menjalankan denda keterlambatan');
+  } finally {
+    lateFeeRunning.value = false;
+  }
+}
 </script>
 
 <template>
@@ -1520,6 +1588,13 @@ async function printAllUnpaidInvoices() {
           <LucideIcon name="refresh-cw" :size="16" />
         </template>
       </UButton>
+      <UButton
+        v-if="canManageInvoices"
+        color="amber"
+        variant="soft"
+        label="Pengaturan Denda"
+        @click="openLateFeeModal"
+      />
     </div>
 
     <UButton
@@ -2236,6 +2311,70 @@ async function printAllUnpaidInvoices() {
           >
             Print Report
           </UButton>
+        </div>
+      </template>
+    </UCard>
+  </UModal>
+
+  <!-- PAY-04: Modal Pengaturan & Simulasi Denda Keterlambatan -->
+  <UModal v-model="showLateFeeModal">
+    <UCard>
+      <template #header>
+        <h3 class="font-bold text-gray-900">Pengaturan & Perhitungan Denda Keterlambatan</h3>
+      </template>
+      <div class="space-y-3 text-sm">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-gray-700 mb-1">Tipe Denda</label>
+            <select v-model="lateFeeForm.fee_type" class="w-full rounded border border-gray-300 px-2.5 py-1.5 text-sm">
+              <option value="fixed">Nominal Tetap (IDR)</option>
+              <option value="percent">Persentase (%)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-700 mb-1">Nilai Denda</label>
+            <UInput v-model.number="lateFeeForm.fee_value" type="number" step="any" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-gray-700 mb-1">Masa Tenggang (Grace Days)</label>
+            <UInput v-model.number="lateFeeForm.grace_days" type="number" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-700 mb-1">Maksimal Denda (IDR)</label>
+            <UInput v-model.number="lateFeeForm.max_fee" type="number" />
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-4 pt-1 text-xs">
+          <label class="flex items-center gap-2">
+            <input v-model="lateFeeForm.per_day" type="checkbox" class="rounded" />
+            Hitung per hari terlambat
+          </label>
+          <label class="flex items-center gap-2 font-semibold text-indigo-700">
+            <input v-model="lateFeeForm.is_active" type="checkbox" class="rounded" />
+            Aktifkan Job Otomatis Harian
+          </label>
+        </div>
+
+        <div v-if="lateFeePreview" class="rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs space-y-1">
+          <p class="font-bold text-gray-900">
+            Hasil {{ lateFeePreview.dry_run ? 'Simulasi (Dry-Run)' : 'Eksekusi' }} ({{ lateFeePreview.as_of }}):
+          </p>
+          <p>Dievaluasi: {{ lateFeePreview.evaluated_count }} | Diproses: {{ lateFeePreview.applied_count }} | Dikecualikan: {{ lateFeePreview.skipped_exempt }} | Sudah Kena: {{ lateFeePreview.skipped_already_charged }}</p>
+          <p class="font-bold text-indigo-700">Total Denda: {{ currency.formatIDR(lateFeePreview.total_fee_amount || 0) }}</p>
+        </div>
+      </div>
+      <template #footer>
+        <div class="flex flex-wrap justify-between gap-2">
+          <div class="flex gap-2">
+            <UButton size="xs" color="amber" variant="soft" :loading="lateFeeRunning" @click="runLateFeeJob(true)">Simulasi (Dry-Run)</UButton>
+            <UButton size="xs" color="rose" :loading="lateFeeRunning" @click="runLateFeeJob(false)">Terapkan Denda</UButton>
+          </div>
+          <div class="flex gap-2">
+            <UButton size="xs" color="gray" variant="ghost" @click="showLateFeeModal = false">Tutup</UButton>
+            <UButton size="xs" color="primary" :loading="lateFeeLoading" @click="saveLateFeeConfig">Simpan Aturan</UButton>
+          </div>
         </div>
       </template>
     </UCard>

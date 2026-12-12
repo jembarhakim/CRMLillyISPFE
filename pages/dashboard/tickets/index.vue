@@ -1873,12 +1873,60 @@ async function fetchAllTickets(params: any) {
 const tab_items = [
   { label: 'Tiket', value: 'tickets' },
   { label: 'Laporan Gangguan', value: 'trouble' },
+  { label: 'Kalender Jadwal Teknisi', value: 'calendar' },
 ]
+
+// WO-10: Kalender Jadwal Teknisi
+const woCalendarEvents = ref<any[]>([])
+const loadingCalendar = ref(false)
+const calendarMonth = ref(new Date().toISOString().slice(0, 7)) // YYYY-MM
+
+const calendarGridDays = computed(() => {
+  const [yStr, mStr] = calendarMonth.value.split('-')
+  const year = Number(yStr) || new Date().getFullYear()
+  const monthIdx = (Number(mStr) || 1) - 1
+  const firstDay = new Date(year, monthIdx, 1)
+  const lastDay = new Date(year, monthIdx + 1, 0)
+  const padStart = (firstDay.getDay() + 6) % 7 // Monday = 0
+  const cells: Array<{ date: string; day: number | null; events: any[] }> = []
+  for (let i = 0; i < padStart; i++) cells.push({ date: `pad-${i}`, day: null, events: [] })
+  for (let d = 1; d <= lastDay.getDate(); d++) {
+    const key = `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+    cells.push({
+      date: key,
+      day: d,
+      events: woCalendarEvents.value.filter(ev => ev.date === key),
+    })
+  }
+  return cells
+})
+
+async function fetchWOCalendar() {
+  loadingCalendar.value = true
+  try {
+    const [yStr, mStr] = calendarMonth.value.split('-')
+    const year = Number(yStr) || new Date().getFullYear()
+    const monthIdx = (Number(mStr) || 1) - 1
+    const start = `${year}-${String(monthIdx + 1).padStart(2, '0')}-01`
+    const endDate = new Date(year, monthIdx + 1, 0)
+    const end = `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(endDate.getDate()).padStart(2, '0')}`
+    const res: any = await ticketsApi().getCalendar({ start, end })
+    woCalendarEvents.value = res?.data?.events || []
+  } catch {
+    woCalendarEvents.value = []
+  } finally {
+    loadingCalendar.value = false
+  }
+}
 
 async function fetchTicket() { await fetchAllTickets({}) }
 async function fetchTrouble() { /* rendered component fetches itself */ }
 
-watch(activeTab, (idx) => { if (idx === 0) fetchTicket(); else fetchTrouble() }, { immediate: true })
+watch(activeTab, (idx) => {
+  if (idx === 0) fetchTicket()
+  else if (idx === 2) void fetchWOCalendar()
+  else fetchTrouble()
+}, { immediate: true })
 
 // Automatically sync showHistory with dateFilter: history mode is active for 'all', '7days', '30days'
 // Only '1day' turns off history mode (which is not available in history mode dropdown anyway)
@@ -2999,10 +3047,51 @@ const visibleAndSortedTickets = computed(() => {
       </div>
     </div>
 
-    <div v-else class="space-y-4">
+    <div v-else-if="activeTab === 1" class="space-y-4">
       <ClientOnly>
         <component :is="TroubleReport" />
       </ClientOnly>
+    </div>
+
+    <!-- WO-10: Kalender Jadwal Kunjungan Teknisi -->
+    <div v-else class="bg-white rounded-lg shadow border border-gray-100 p-4 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-base font-bold text-gray-900">Kalender Jadwal Kunjungan Teknisi</h3>
+          <p class="text-xs text-gray-500">Warna jadwal sesuai status Work Order: amber=assigned, biru=otw, ungu=in progress, hijau=selesai, merah=overdue.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <input v-model="calendarMonth" type="month" class="rounded border border-gray-300 px-2.5 py-1 text-xs" @change="fetchWOCalendar" />
+          <button type="button" class="rounded bg-indigo-600 px-3 py-1 text-xs font-semibold text-white" @click="fetchWOCalendar">Muat Ulang</button>
+        </div>
+      </div>
+
+      <div v-if="loadingCalendar" class="py-8 text-center text-xs text-gray-500">Memuat jadwal kalender...</div>
+      <div v-else class="grid grid-cols-7 gap-1.5 text-xs">
+        <div v-for="hdr in ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']" :key="hdr" class="py-1 text-center font-bold text-gray-600 bg-gray-50 rounded">
+          {{ hdr }}
+        </div>
+        <div
+          v-for="cell in calendarGridDays"
+          :key="cell.date"
+          class="min-h-[88px] rounded border p-1.5"
+          :class="cell.day ? 'bg-white border-gray-200' : 'bg-gray-50 border-transparent'"
+        >
+          <div v-if="cell.day" class="font-bold text-gray-700 mb-1">{{ cell.day }}</div>
+          <div class="space-y-1">
+            <div
+              v-for="ev in cell.events"
+              :key="ev.id"
+              class="rounded px-1.5 py-0.5 text-[10px] font-semibold text-white truncate cursor-pointer"
+              :style="{ backgroundColor: ev.color || '#4f46e5' }"
+              :title="`#${ev.id} ${ev.title} - ${ev.customer_name} (${ev.technician_name || 'Belum ada teknisi'})`"
+              @click="activeTab = 0"
+            >
+              #{{ ev.id }} {{ ev.customer_name }}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
     <!-- Technician Checklist Modal -->
     <div v-if="showTechnicianChecklist"

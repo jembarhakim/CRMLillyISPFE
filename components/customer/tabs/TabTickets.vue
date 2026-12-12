@@ -8,6 +8,7 @@ import {
 } from '@/api/customer/tickets'
 import { ticketStageStyle, formatDateTimeID } from '@/helper/customerPortal'
 import { useCustomToast } from '@/composables/useCustomToast'
+import SelfServiceChatbot from '@/components/customer/SelfServiceChatbot.vue'
 
 const toast = useCustomToast()
 
@@ -35,6 +36,12 @@ const isLoadingDetail = ref(false)
 
 const POLL_INTERVAL_MS = 20000
 let pollTimer: ReturnType<typeof setInterval> | null = null
+
+function handlePrefillTicket(payload: { title: string; description: string }) {
+    form.title = payload.title || form.title
+    form.description = payload.description || form.description
+    document.getElementById('customer-ticket-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
 
 const stages = [
     { stage: 'received', label: 'Tiket Diterima', desc: 'Laporan masuk ke sistem NOC' },
@@ -247,10 +254,14 @@ function openDetail(ticket: CustomerTicket) {
             </div>
         </div>
 
+        <!-- DSH-03: Pusat Bantuan FAQ & Chatbot Mandiri sebelum buat tiket -->
+        <SelfServiceChatbot @prefill-ticket="handlePrefillTicket" />
+
         <!-- ===== BARIS 2: 2 Kartu Besar Berdampingan (Form Buat Tiket & Tahapan SLA) ===== -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <!-- Kiri: Form Buat Keluhan Baru -->
             <div
+                id="customer-ticket-form"
                 class="bg-white rounded-3xl p-6 shadow-[0_10px_25px_rgb(169,49,51,0.05)] border border-white space-y-4">
                 <div class="flex items-center justify-between pb-3 border-b border-gray-100">
                     <h3 class="text-xs sm:text-sm font-bold text-gray-700">Formulir Laporan Gangguan Baru</h3>

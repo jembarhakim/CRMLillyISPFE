@@ -213,5 +213,56 @@ export const invoiceAdminApi = () => {
       }
       return response.json();
     },
+
+    getLateFeeConfig: async () => {
+      const response = await fetch(`${api}/api/admin/invoice/late-fee/config`, {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${useCookie("token").value}`,
+        },
+      });
+      if (!response.ok) {
+        throw await createHttpError(response, 'Gagal memuat konfigurasi denda');
+      }
+      return response.json();
+    },
+
+    updateLateFeeConfig: async (body: {
+      fee_type: 'fixed' | 'percent';
+      fee_value: number;
+      grace_days: number;
+      max_fee: number;
+      per_day: boolean;
+      is_active: boolean;
+    }) => {
+      const response = await fetch(`${api}/api/admin/invoice/late-fee/config`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${useCookie("token").value}`,
+        },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) {
+        throw await createHttpError(response, 'Gagal menyimpan konfigurasi denda');
+      }
+      return response.json();
+    },
+
+    runLateFee: async (body?: { dry_run?: boolean; as_of?: string; force?: boolean }) => {
+      const response = await fetch(`${api}/api/admin/invoice/late-fee/run`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${useCookie("token").value}`,
+        },
+        body: JSON.stringify(body || {}),
+      });
+      if (!response.ok) {
+        throw await createHttpError(response, 'Gagal menjalankan perhitungan denda');
+      }
+      return response.json();
+    },
   };
 };
