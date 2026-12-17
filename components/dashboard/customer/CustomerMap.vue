@@ -63,6 +63,20 @@
           :ui-menu="lightSelectMenuUi"
           class="w-full"
         />
+
+        <select
+          v-model="selectedDudeMap"
+          class="w-full rounded-md border border-[#e8c9cc] bg-[#faeff0] px-2.5 py-1.5 text-xs font-medium text-gray-800"
+          @change="dudeListLimit = 50"
+        >
+          <option value="all">Semua Map The Dude ({{ dudeDevices.length }})</option>
+          <option v-for="m in dudeMapOptions" :key="m.name" :value="m.name">
+            Map: {{ m.name }} ({{ m.count }})
+          </option>
+          <option v-if="unmappedDudeCount > 0" value="__unmapped__">
+            Belum Punya Map ({{ unmappedDudeCount }})
+          </option>
+        </select>
       </div>
 
       <div class="flex-1 overflow-y-auto bg-[#faeff0] p-2">
@@ -106,7 +120,7 @@
             Router akan muncul setelah The Dude mengirim notifikasi status ke backend.
           </p>
           <button
-            v-for="device in filteredDudeDevices"
+            v-for="device in visibleSidebarDudeDevices"
             :key="device.id"
             type="button"
             class="w-full text-left p-3 mb-2 rounded-lg border border-gray-200 bg-white text-gray-900 shadow-sm hover:border-[#d9a1a3] hover:bg-[#fffafa] transition-colors"
@@ -122,6 +136,14 @@
             <span class="block mt-1 text-xs" :class="hasDudeCoordinates(device) ? 'text-gray-500' : 'text-amber-600'">
               {{ device.address || (hasDudeCoordinates(device) ? 'Alamat belum diisi' : 'Lokasi belum ditentukan — klik untuk mengatur') }}
             </span>
+          </button>
+          <button
+            v-if="filteredDudeDevices.length > visibleSidebarDudeDevices.length"
+            type="button"
+            class="w-full rounded-lg border border-[#d9a1a3] bg-white py-2 text-xs font-semibold text-[#A93133] hover:bg-[#fff5f5]"
+            @click="dudeListLimit += 50"
+          >
+            Tampilkan 50 lagi ({{ visibleSidebarDudeDevices.length }} / {{ filteredDudeDevices.length }})
           </button>
         </div>
       </div>
@@ -726,6 +748,8 @@ const searchQuery = ref('')
 const selectedArea = ref('')
 const selectedType = ref('all')
 const selectedSite = ref('all')
+const selectedDudeMap = ref('all')
+const dudeListLimit = ref(50)
 const lightSelectClass = '!bg-[#faeff0] !text-gray-800 dark:!bg-[#faeff0] dark:!text-gray-800 !border-[#e8c9cc] dark:!border-[#e8c9cc]'
 const lightSelectMenuUi = {
   base: 'relative focus:outline-none overflow-y-auto scroll-py-1 shadow-lg customer-map-select-options',
@@ -1184,17 +1208,42 @@ const mapCustomers = computed(() => {
   return filteredCustomers.value.filter(c => hasValidCoordinates(c))
 })
 
+const dudeMapOptions = computed(() => {
+  const counts = new Map<string, number>()
+  for (const d of dudeDevices.value) {
+    const m = String(d.map_name || '').trim()
+    if (!m) continue
+    counts.set(m, (counts.get(m) || 0) + 1)
+  }
+  return Array.from(counts.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([name, count]) => ({ name, count }))
+})
+
+const unmappedDudeCount = computed(() =>
+  dudeDevices.value.filter((d) => !String(d.map_name || '').trim()).length
+)
+
 const filteredDudeDevices = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
   return dudeDevices.value.filter((device) => {
     if (selectedSite.value !== 'all' && getDudeSite(device) !== selectedSite.value) {
       return false
     }
+    const devMap = String(device.map_name || '').trim()
+    if (selectedDudeMap.value === '__unmapped__' && devMap !== '') {
+      return false
+    }
+    if (selectedDudeMap.value !== 'all' && selectedDudeMap.value !== '__unmapped__' && devMap !== selectedDudeMap.value) {
+      return false
+    }
     if (!query) return true
-    return [device.display_name, device.device_name, device.ip_address, device.user_name, device.address]
+    return [device.display_name, device.device_name, device.ip_address, device.user_name, device.address, device.map_name]
       .some((value) => String(value || '').toLowerCase().includes(query))
   })
 })
+
+const visibleSidebarDudeDevices = computed(() => filteredDudeDevices.value.slice(0, dudeListLimit.value))
 
 const hasDudeCoordinates = (device: any) =>
   hasValidCoordinatePair(device.latitude, device.longitude)
@@ -1488,7 +1537,12 @@ watch(latestUpdate, async (update) => {
   if (existingDudeDevice) {
     dudeDevices.value = dudeDevices.value.map((device) =>
       device.ip_address === update.ip_address
-        ? { ...device, device_name: update.device_name, status: update.status }
+        ? {
+            ...device,
+            device_name: update.device_name,
+            status: update.status,
+            ...(update.map_name ? { map_name: update.map_name } : {})
+          }
         : device
     )
   } else {

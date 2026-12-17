@@ -318,6 +318,17 @@
                   </tr>
                 </tbody>
               </table>
+              <div v-if="visibleDudeDevices.length > dudeTableLimit" class="flex items-center justify-between border-t bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                <span>Menampilkan {{ pagedVisibleDudeDevices.length }} dari {{ visibleDudeDevices.length }} perangkat</span>
+                <div class="flex gap-2">
+                  <button type="button" class="rounded border bg-white px-2.5 py-1 font-medium hover:bg-slate-100" @click="dudeTableLimit += 100">
+                    Tampilkan +100 lagi
+                  </button>
+                  <button type="button" class="rounded border bg-white px-2.5 py-1 font-medium hover:bg-slate-100" @click="dudeTableLimit = visibleDudeDevices.length">
+                    Tampilkan semua
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </template>
@@ -326,19 +337,22 @@
           <div class="space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <p class="max-w-3xl text-sm text-slate-600">
-                Daftar hanya menampilkan perangkat dari Network Map yang sudah diimpor. Tombol isolir aktif jika IP cocok dengan tepat satu MAC dan satu IP Binding.
+                Menampilkan semua perangkat The Dude (hasil impor Network Map CSV maupun webhook real-time). Tombol isolir aktif jika IP cocok dengan tepat satu MAC dan satu IP Binding.
                 Pemulihan mengembalikan tipe binding sebelumnya.
               </p>
               <p class="w-full text-xs text-slate-500">
-                Nama asli perangkat disinkronkan dari The Dude sekitar setiap 60 detik. Status diperbarui melalui ping router; data map dan daftar anggota map tetap diselaraskan melalui impor CSV.
+                Nama asli perangkat disinkronkan dari The Dude setiap 60 detik via /dude/device/print. Status UP/DOWN diperbarui real-time melalui webhook The Dude (otomatis mengisi map_name bila menggunakan variabel [Device.NetMaps]); untuk &gt;250 perangkat, ping massal via API RouterOS dilewati agar router tetap ringan.
               </p>
               <label class="min-w-64 text-sm text-slate-700">
                 Filter Network Map
-                <select v-model="selectedNetworkMap" :disabled="loadingDude" class="mt-1 w-full rounded border bg-white px-3 py-2 disabled:opacity-50 sm:w-96" @change="() => loadDudeDevices()">
-                  <option :value="allNetworkMapsValue">Semua Network Map · {{ allImportedMapDeviceCount }} perangkat</option>
+                <select v-model="selectedNetworkMap" :disabled="loadingDude" class="mt-1 w-full rounded border bg-white px-3 py-2 disabled:opacity-50 sm:w-96" @change="() => { dudeTableLimit = 100; loadDudeDevices() }">
+                  <option :value="allNetworkMapsValue">Semua Perangkat · {{ allDeviceCount }} perangkat</option>
                   <option value="" disabled>Pilih Network Map</option>
                   <option v-for="mapName in availableNetworkMaps" :key="mapName" :value="mapName">
                     {{ mapName }} · {{ dudeDevicesByMap(mapName).length }} perangkat
+                  </option>
+                  <option v-if="unmappedDeviceCount > 0" :value="unmappedNetworkMapValue">
+                    Belum Punya Map (Webhook) · {{ unmappedDeviceCount }} perangkat
                   </option>
                 </select>
               </label>
@@ -372,7 +386,7 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="(device, index) in visibleDudeDevices" :key="device['.id'] || `${device.name}-${device.address}-${index}`" class="border-t">
+                  <tr v-for="(device, index) in pagedVisibleDudeDevices" :key="device['.id'] || `${device.name}-${device.address}-${index}`" class="border-t">
                     <td class="px-3 py-3">
                       <p class="font-medium">{{ device.name || device['.id'] || '(tanpa nama)' }}</p>
                       <p v-if="device.display_name" class="text-xs text-slate-500">The Dude: {{ device.device_name }}</p>
@@ -429,6 +443,17 @@
                   </tr>
                 </tbody>
               </table>
+              <div v-if="visibleDudeDevices.length > dudeTableLimit" class="flex items-center justify-between border-t bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                <span>Menampilkan {{ pagedVisibleDudeDevices.length }} dari {{ visibleDudeDevices.length }} perangkat</span>
+                <div class="flex gap-2">
+                  <button type="button" class="rounded border bg-white px-2.5 py-1 font-medium hover:bg-slate-100" @click="dudeTableLimit += 100">
+                    Tampilkan +100 lagi
+                  </button>
+                  <button type="button" class="rounded border bg-white px-2.5 py-1 font-medium hover:bg-slate-100" @click="dudeTableLimit = visibleDudeDevices.length">
+                    Tampilkan semua
+                  </button>
+                </div>
+              </div>
             </div>
             <div v-if="editingDevice" class="fixed inset-0 z-[1200] flex items-center justify-center bg-slate-900/50 p-4" @click.self="closeDeviceEditor">
               <form class="w-full max-w-xl space-y-4 rounded-xl bg-white p-5 shadow-xl" @submit.prevent="saveDeviceDetails">
@@ -509,6 +534,17 @@
                   </tr>
                 </tbody>
               </table>
+              <div v-if="visibleDudeDevices.length > dudeTableLimit" class="flex items-center justify-between border-t bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                <span>Menampilkan {{ pagedVisibleDudeDevices.length }} dari {{ visibleDudeDevices.length }} perangkat</span>
+                <div class="flex gap-2">
+                  <button type="button" class="rounded border bg-white px-2.5 py-1 font-medium hover:bg-slate-100" @click="dudeTableLimit += 100">
+                    Tampilkan +100 lagi
+                  </button>
+                  <button type="button" class="rounded border bg-white px-2.5 py-1 font-medium hover:bg-slate-100" @click="dudeTableLimit = visibleDudeDevices.length">
+                    Tampilkan semua
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </template>
@@ -633,6 +669,8 @@ const busyDeviceAddress = ref('')
 const selectedDeviceCSV = ref<File | null>(null)
 const selectedDeviceMap = ref('')
 const selectedNetworkMap = ref(allNetworkMapsValue)
+const unmappedNetworkMapValue = '__unmapped__'
+const dudeTableLimit = ref(100)
 const deletingNetworkMap = ref('')
 const selectedDeviceStatus = ref<DeviceStatusFilter>('all')
 const selectedDeviceStatusLabel = computed(() => ({
@@ -654,7 +692,8 @@ const networkMapSummaries = computed(() => availableNetworkMaps.value.map((name)
   name,
   deviceCount: dudeDevices.value.filter((device) => device.map_name?.trim() === name).length,
 })))
-const allImportedMapDeviceCount = computed(() => dudeDevices.value.filter((device) => Boolean(device.map_name?.trim())).length)
+const allDeviceCount = computed(() => dudeDevices.value.length)
+const unmappedDeviceCount = computed(() => dudeDevices.value.filter((device) => !device.map_name?.trim()).length)
 const filteredDudeDevices = computed(() => dudeDevicesByMap(selectedNetworkMap.value))
 const visibleDudeDevices = computed(() => filteredDudeDevices.value.filter((device) => {
   const status = dudeStatusLabel(device.status)
@@ -671,6 +710,7 @@ const visibleDudeDevices = computed(() => filteredDudeDevices.value.filter((devi
       return true
   }
 }))
+const pagedVisibleDudeDevices = computed(() => visibleDudeDevices.value.slice(0, dudeTableLimit.value))
 const downHistoryDevices = computed(() => dudeDevices.value
   .filter((device) => ['DOWN', 'PARTIALLY DOWN'].includes(dudeStatusLabel(device.status)) &&
     Boolean(device.last_down_at) &&
@@ -849,10 +889,13 @@ function deviceResolution(device: DudeDevice): DudeDeviceBinding | undefined {
 
 function dudeDevicesByMap(mapName: string): DudeDevice[] {
   if (mapName === allNetworkMapsValue) {
-    return dudeDevices.value.filter((device) => Boolean(device.map_name?.trim()))
+    return dudeDevices.value
+  }
+  if (mapName === unmappedNetworkMapValue) {
+    return dudeDevices.value.filter((device) => !device.map_name?.trim())
   }
   if (!mapName) return []
-  return dudeDevices.value.filter((device) => device.map_name === mapName)
+  return dudeDevices.value.filter((device) => device.map_name?.trim() === mapName)
 }
 
 function dudeStatusLabel(status: string | undefined): string {
@@ -951,7 +994,11 @@ async function loadDudeDevices(resolveBindings = true) {
       last_seen: device.last_seen,
       last_down_at: device.last_down_at || undefined,
     }))
-    if (selectedNetworkMap.value !== allNetworkMapsValue && !availableNetworkMaps.value.includes(selectedNetworkMap.value)) {
+    if (
+      selectedNetworkMap.value !== allNetworkMapsValue &&
+      selectedNetworkMap.value !== unmappedNetworkMapValue &&
+      !availableNetworkMaps.value.includes(selectedNetworkMap.value)
+    ) {
       selectedNetworkMap.value = allNetworkMapsValue
     }
 
@@ -960,7 +1007,7 @@ async function loadDudeDevices(resolveBindings = true) {
       return
     }
 
-    const addresses = [...new Set(filteredDudeDevices.value.map(deviceAddress).filter(Boolean))]
+    const addresses = [...new Set(filteredDudeDevices.value.map(deviceAddress).filter(Boolean))].slice(0, 400)
     if (addresses.length === 0) {
       deviceBindingsByAddress.value = new Map()
       return

@@ -6,6 +6,23 @@ export interface NetworkStatusUpdate {
   device_name: string
   ip_address: string
   status: NetworkDeviceStatus
+  map_name?: string
+}
+
+export function resolveNetworkWebSocketUrl(configuredUrl: string): string {
+  if (typeof window === 'undefined') return configuredUrl
+  const raw = (configuredUrl || '').trim()
+  const isLocalHost = (hostname: string) => hostname === 'localhost' || hostname === '127.0.0.1'
+  const pageIsLocal = isLocalHost(window.location.hostname)
+
+  if (!raw || (!pageIsLocal && (raw.includes('127.0.0.1') || raw.includes('localhost')))) {
+    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+    return `${wsProtocol}//${window.location.host}/api/webhook/dude-status/ws`
+  }
+  if (window.location.protocol === 'https:' && raw.startsWith('ws://') && !pageIsLocal) {
+    return 'wss://' + raw.slice('ws://'.length)
+  }
+  return raw
 }
 
 function normalizeStatus(status: string): NetworkDeviceStatus | undefined {
@@ -57,7 +74,8 @@ export function useNetworkSocket(url: string) {
     }
 
     try {
-      const currentSocket = new WebSocket(url)
+      const targetUrl = resolveNetworkWebSocketUrl(url)
+      const currentSocket = new WebSocket(targetUrl)
       socket.value = currentSocket
 
       currentSocket.onopen = () => {
@@ -83,7 +101,10 @@ export function useNetworkSocket(url: string) {
           latestUpdate.value = {
             device_name: typeof update.device_name === 'string' ? update.device_name.trim() || ipAddress : ipAddress,
             ip_address: ipAddress,
-            status
+            status,
+            ...(typeof update.map_name === 'string' && update.map_name.trim()
+              ? { map_name: update.map_name.trim() }
+              : {})
           }
         } catch (parseError) {
           error.value = 'Received an invalid WebSocket message'
