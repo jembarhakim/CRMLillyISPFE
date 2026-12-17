@@ -1264,7 +1264,7 @@ const getTicketActions = (ticket: any) => {
   if ((ticket.status === 'unfinished' || (ticket.status === 'ongoing' && isCSLikeAssignee && !nocActionRecorded)) &&
     isCSLikeAssignee) {
 
-    if (isAdmin.value || isCustomerService.value) {
+    if (isAdmin.value || isCustomerService.value || isNOC.value) {
       // Only show NOC action if classification allows it
       if (shouldShowNOCAction(classificationForNOC)) {
         actions.push({
@@ -1275,6 +1275,13 @@ const getTicketActions = (ticket: any) => {
           tooltip: 'Ambil tindakan pada tiket (Ke CS atau Diselesaikan NOC)'
         })
       }
+      actions.push({
+        label: 'Pilih Teknisi',
+        color: 'bg-indigo-600',
+        action: () => { openAssignMemberModal(ticket) },
+        show: true,
+        tooltip: 'Pilih & jadwalkan teknisi spesifik secara langsung'
+      })
     }
   }
 
@@ -1375,6 +1382,15 @@ const getTicketActions = (ticket: any) => {
         action: () => openTechnicianChecklist(ticket.id, ticket.assigned_to, true),
         show: true,
         tooltip: 'Lihat progress teknisi (tiket berlangsung)'
+      })
+    }
+    if ((isAdmin.value || isCustomerService.value || isNOC.value) && !ticket.is_locked && ticket.status !== 'finished') {
+      actions.push({
+        label: ticket.assigned_to ? 'Ganti Teknisi' : 'Pilih Teknisi',
+        color: 'bg-indigo-600',
+        action: () => { openAssignMemberModal(ticket) },
+        show: true,
+        tooltip: 'Pilih atau ganti teknisi yang ditugaskan (dengan cek bentrok jadwal)'
       })
     }
 
