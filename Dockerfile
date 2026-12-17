@@ -17,11 +17,6 @@ ARG NUXT_PUBLIC_MIDTRANS_IS_PRODUCTION
 
 RUN yarn build
 
-FROM build AS production-deps
-
-RUN yarn install --frozen-lockfile --production --ignore-scripts --network-timeout 600000 \
-    && yarn cache clean
-
 FROM node:22.16.0-bookworm-slim AS production
 
 ENV NODE_ENV=production
@@ -32,10 +27,12 @@ WORKDIR /app
 
 COPY --from=build --chown=node:node /app/.output ./.output
 COPY --from=build --chown=node:node /app/package.json ./package.json
-COPY --from=production-deps --chown=node:node /app/node_modules ./node_modules
 
 USER node
 
 EXPOSE 3000
+
+HEALTHCHECK --interval=5s --timeout=3s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"
 
 CMD ["node", ".output/server/index.mjs"]
